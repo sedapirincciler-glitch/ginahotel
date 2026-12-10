@@ -24,7 +24,7 @@ export interface OdaGirdisi {
 export interface RezervasyonGirdisi {
   id?: string;
   otelId: string;
-  kaynak: 'kanal_yoneticisi' | 'rezervasyon_motoru' | 'elle';
+  kaynak: 'kanal_yoneticisi' | 'rezervasyon_motoru' | 'elle' | 'dis_pms';
   baglantiId?: string;
   disKimlik?: string;
   disSurum?: number;
@@ -67,7 +67,8 @@ export async function musaitlikKirli(c: Tx, otelId: string, odaTipiIds: string[]
   await c.query(
     `insert into kanal_giden_kutusu (baglanti_id, otel_id, oda_tipi_id, gun)
      select e.baglanti_id, $1, e.ic_id, g::date
-     from kanal_eslestirme e join kanal_baglantisi b on b.id = e.baglanti_id and b.durum <> 'durduruldu'
+     from kanal_eslestirme e join entegrasyon_baglantisi b on b.id = e.baglanti_id and b.durum <> 'durduruldu' and b.alan = 'kanal_yoneticisi'
+     join otel o on o.id = b.otel_id and o.rezervasyon_kaynagi = 'gina_pms'   -- dış PMS'te dağıtımı onların sistemi yapar
      cross join unnest($3::date[]) g
      where e.tur = 'oda_tipi' and e.ic_id = any($2::uuid[])
      on conflict (baglanti_id, oda_tipi_id, fiyat_plani_id, gun) do update set isaretlendi = now(), deneme = 0, son_hata = null`,
@@ -81,7 +82,8 @@ export async function fiyatKirli(c: Tx, otelId: string, fiyatPlaniId: string, gu
      select e.baglanti_id, $1, fp.oda_tipi_id, fp.id, g::date
      from fiyat_plani fp
      join kanal_eslestirme e on e.tur = 'fiyat_plani' and e.ic_id = fp.id
-     join kanal_baglantisi b on b.id = e.baglanti_id and b.durum <> 'durduruldu'
+     join entegrasyon_baglantisi b on b.id = e.baglanti_id and b.durum <> 'durduruldu' and b.alan = 'kanal_yoneticisi'
+     join otel o on o.id = b.otel_id and o.rezervasyon_kaynagi = 'gina_pms'
      cross join unnest($3::date[]) g
      where fp.id = $2
      on conflict (baglanti_id, oda_tipi_id, fiyat_plani_id, gun) do update set isaretlendi = now(), deneme = 0, son_hata = null`,

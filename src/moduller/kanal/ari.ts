@@ -87,7 +87,7 @@ export async function ariGonder(db: Db, adapter: ChannelManagerAdapter, b: Bagla
     const err = e instanceof AdapterError ? e : new AdapterError('transient', (e as Error).message);
     await tx(db, [b.otel_id], async (c) => {
       await c.query('update kanal_giden_kutusu set deneme = deneme + 1, son_hata = $3 where baglanti_id = $1 and isaretlendi <= $2', [b.id, anlik, err.message]);
-      if (err.kind === 'auth') await c.query(`update kanal_baglantisi set durum = 'bozuk' where id = $1`, [b.id]);
+      if (err.kind === 'auth') await c.query(`update entegrasyon_baglantisi set durum = 'bozuk' where id = $1`, [b.id]);
       if (err.kind !== 'transient' && err.kind !== 'rate_limited')
         await uyariAc(c, { otelId: b.otel_id, kural: 'KNL-GONDERIM', oncelik: 'yuksek', anahtar: `ari:${b.id}:${err.kind}`,
           mesaj: `${adapter.provider}: müsaitlik/fiyat gönderilemedi (${err.kind}): ${err.message}`, gerekce: { baglantiId: b.id } });

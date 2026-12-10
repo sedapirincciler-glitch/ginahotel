@@ -7,10 +7,10 @@ import { tx, type Db, type Tx } from '../../db.js';
 import { eksiMusaitlik, rezervasyonYaz, uyariAc, type RezervasyonDurumu } from '../pms/rezervasyon.js';
 import type { AdapterContext, BookingEvent, ChannelManagerAdapter, VerifiedEvent } from './tipler.js';
 
-export interface Baglanti { id: string; otel_id: string; saglayici: string; ayarlar: Record<string, unknown>; son_imlec: string | null }
+export interface Baglanti { id: string; otel_id: string; alan?: string; saglayici: string; ayarlar: Record<string, unknown>; son_imlec: string | null }
 
 export async function baglantiGetir(db: Db, id: string): Promise<Baglanti> {
-  const r = await db.query('select id, otel_id, saglayici, ayarlar, son_imlec from kanal_baglantisi where id = $1', [id]);
+  const r = await db.query(`select id, otel_id, alan, saglayici, ayarlar, son_imlec from entegrasyon_baglantisi where id = $1 and alan in ('kanal_yoneticisi', 'pms')`, [id]);
   if (!r.rowCount) throw new Error('Kanal bağlantısı bulunamadı');
   return r.rows[0];
 }
@@ -24,7 +24,7 @@ export async function gelenKaydet(db: Db, b: Baglanti, olaylar: VerifiedEvent[])
     let yeni = 0;
     for (const o of olaylar) {
       const r = await c.query(
-        `insert into kanal_gelen_kutusu (baglanti_id, otel_id, dis_olay_id, yuk) values ($1,$2,$3,$4) on conflict do nothing`,
+        `insert into entegrasyon_gelen_kutusu (baglanti_id, otel_id, dis_olay_id, yuk, olay_turu) values ($1,$2,$3,$4,'rezervasyon') on conflict do nothing`,
         [b.id, b.otel_id, o.externalEventId, o.booking]);
       yeni += r.rowCount ?? 0;
     }
@@ -87,21 +87,21 @@ async function olayIsle(c: Tx, b: Baglanti, olayId: string, bk: BookingEvent): P
 
 /** Gelen kutusundaki bekleyen olayları sırayla işler. Her olay kendi işleminde: biri hata verirse diğerleri devam eder. */
 export async function gelenIsle(db: Db, b: Baglanti, adapter?: ChannelManagerAdapter) {
-  const bekleyen = (await db.query(`select id, dis_olay_id, yuk from kanal_gelen_kutusu where baglanti_id = $1 and durum = 'alindi' order by id`, [b.id])).rows;
+  const bekleyen = (await db.query(`select id, dis_olay_id, yuk from entegrasyon_gelen_kutusu where baglanti_id = $1 and durum = 'alindi' order by id`, [b.id])).rows;
   const sonuc = { islendi: 0, yok_sayildi: 0, hata: 0 };
   const alinan: string[] = [];
   for (const o of bekleyen) {
     try {
       const d = await tx(db, [b.otel_id], async (c) => {
         const durum = await olayIsle(c, b, o.dis_olay_id, o.yuk);
-        await c.query(`update kanal_gelen_kutusu set durum = $2, islendi = now(), hata = null where id = $1`, [o.id, durum]);
+        await c.query(`update entegrasyon_gelen_kutusu set durum = $2, islendi = now(), hata = null where id = $1`, [o.id, durum]);
         return durum;
       });
       sonuc[d]++;
       alinan.push(o.dis_olay_id);
     } catch (e) {
       sonuc.hata++;
-      await db.query(`update kanal_gelen_kutusu set durum = 'hata', hata = $2 where id = $1`, [o.id, (e as Error).message]);
+      await db.query(`update entegrasyon_gelen_kutusu set durum = 'hata', hata = $2 where id = $1`, [o.id, (e as Error).message]);
       await tx(db, [b.otel_id], (c) => uyariAc(c, { otelId: b.otel_id, kural: 'KNL-ALIM-HATA', oncelik: 'yuksek', anahtar: `alim_hata:${o.id}`,
         mesaj: `Kanal rezervasyonu işlenemedi (${o.dis_olay_id}): ${(e as Error).message}`, gerekce: { gelenKutusuId: o.id } }));
     }
@@ -115,6 +115,6 @@ export async function cekVeIsle(db: Db, adapter: ChannelManagerAdapter, b: Bagla
   if (!adapter.pullBookings) return { islendi: 0, yok_sayildi: 0, hata: 0 };
   const { events, nextCursor } = await adapter.pullBookings(baglam(b, `pull:${Date.now()}`), b.son_imlec ?? undefined);
   await gelenKaydet(db, b, events);
-  await db.query('update kanal_baglantisi set son_cekme = now(), son_imlec = coalesce($2, son_imlec) where id = $1', [b.id, nextCursor ?? null]);
+  await db.query('update entegrasyon_baglantisi set son_cekme = now(), son_imlec = coalesce($2, son_imlec) where id = $1', [b.id, nextCursor ?? null]);
   return gelenIsle(db, b, adapter);
 }

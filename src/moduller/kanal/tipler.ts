@@ -5,10 +5,7 @@
  * Çekirdek hiçbir sağlayıcıyı tanımaz; yalnızca bu dosyadaki tipleri bilir.
  */
 
-export type ErrorKind = 'transient' | 'rate_limited' | 'auth' | 'permanent' | 'not_supported';
-export class AdapterError extends Error {
-  constructor(public kind: ErrorKind, message: string, public retryAfterSec?: number) { super(message); }
-}
+export { AdapterError, type ErrorKind } from '../../entegrasyon/hata.js';
 
 export type Restriction = 'minStay' | 'maxStay' | 'closedToArrival' | 'closedToDeparture' | 'stopSell';
 

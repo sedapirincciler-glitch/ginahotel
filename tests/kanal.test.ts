@@ -44,7 +44,7 @@ beforeAll(async () => {
     deluxe = (await c.query(`insert into oda_tipi (otel_id, kod, ad) values ($1, 'DLX', 'Deluxe') returning id`, [otel])).rows[0].id;
     for (const no of ['101', '102', '103']) await c.query(`insert into oda (otel_id, oda_tipi_id, no) values ($1,$2,$3)`, [otel, deluxe, no]);
     bar = (await c.query(`insert into fiyat_plani (otel_id, oda_tipi_id, kod, ad, para_birimi) values ($1,$2,'BAR','Esnek','EUR') returning id`, [otel, deluxe])).rows[0].id;
-    for (const [s, ad] of [['sahte', 'Kanal A'], ['sahte', 'Kanal B']]) ids.push((await c.query(`insert into kanal_baglantisi (otel_id, saglayici, ad) values ($1,$2,$3) returning id`, [otel, s, ad])).rows[0].id);
+    for (const [s, ad] of [['sahte', 'Kanal A'], ['sahte', 'Kanal B']]) ids.push((await c.query(`insert into entegrasyon_baglantisi (otel_id, alan, saglayici, ad) values ($1,'kanal_yoneticisi',$2,$3) returning id`, [otel, s, ad])).rows[0].id);
     await c.query(`insert into kanal_eslestirme values ($1,$2,'oda_tipi',$3,'RT-DLX'), ($1,$2,'fiyat_plani',$4,'RP-BAR'), ($5,$2,'oda_tipi',$3,'X1')`, [ids[0], otel, deluxe, bar, ids[1]]);
   });
   b1 = await baglantiGetir(db, ids[0]); b2 = await baglantiGetir(db, ids[1]);
@@ -59,7 +59,7 @@ describe('kayıt defteri', () => {
     expect(() => adaptorKaydet('HotelRunner', () => a1)).toThrow(/yazılmaz/);
   });
   it('veritabanı da HotelRunner bağlantısını reddeder', async () => {
-    await expect(q(`insert into kanal_baglantisi (otel_id, saglayici, ad) values ($1,'hotelrunner','x')`, [otel])).rejects.toThrow();
+    await expect(q(`insert into entegrasyon_baglantisi (otel_id, alan, saglayici, ad) values ($1,'pms','HotelRunner','x')`, [otel])).rejects.toThrow();
   });
 });
 
@@ -192,7 +192,7 @@ describe('fiyat ve kısıt gönderimi', () => {
     await tx(db, [otel], (c) => fiyatKirli(c, otel, bar, ['2027-09-03']));
     s1.failNext = new AdapterError('auth', 'API anahtarı geçersiz');
     await expect(ariGonder(db, a1, b1)).rejects.toThrow();
-    expect((await q(`select durum from kanal_baglantisi where id = $1`, [b1.id])).rows[0].durum).toBe('bozuk');
+    expect((await q(`select durum from entegrasyon_baglantisi where id = $1`, [b1.id])).rows[0].durum).toBe('bozuk');
   });
 
   it('tam senkron: 30 gün × (müsaitlik + fiyat), aralıklara birleşmiş hâlde gider', async () => {
@@ -207,7 +207,7 @@ describe('fiyat ve kısıt gönderimi', () => {
 describe('webhook adresi (HTTP)', () => {
   it('imzalı olay 200, imzasız 401, bilinmeyen bağlantı 404; olay kutuya yazılır', async () => {
     adaptorKaydet('sahte', () => a1);
-    await db.query(`update kanal_baglantisi set durum = 'aktif' where id = $1`, [b1.id]);
+    await db.query(`update entegrasyon_baglantisi set durum = 'aktif' where id = $1`, [b1.id]);
     const app = await buildApp({ db });
     const w = sahteWebhook('http-1', rez({ externalId: 'HTTP-1', arrival: '2027-10-01', departure: '2027-10-02', total: '100.00' }));
     const ok = await app.inject({ method: 'POST', url: `/v1/channel-connections/${b1.id}/webhook`, payload: w.body, headers: { ...w.headers, 'content-type': 'application/json' } });
