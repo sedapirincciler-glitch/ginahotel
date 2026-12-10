@@ -15,7 +15,7 @@ Cevap gelince ilgili ADR ve sözleşme dosyası güncellenir, satır "Cevapland�
 | P6 | TGA bildirimini bugün kim, nasıl gönderiyor? | TGA adaptörü | Açık |
 | P7 | Muhasebe programınız ve e-Fatura entegratörünüz hangisi? | e-Fatura ve gider içe aktarma | Açık |
 | P8 | Kanal bazında komisyon oranları | Net oda geliri, bütçe | Açık (S-24) |
-| P9 | Restoran, bar, spa gibi satış noktası var mı? Hangi POS / yazar kasa kullanılıyor, odaya yazma yapılıyor mu? | "Odaya yolla" uç noktası (Faz 2) | Açık |
+| P9 | Restoran, bar, spa gibi satış noktası var mı? Hangi POS / yazar kasa kullanılıyor, odaya yazma yapılıyor mu? Resepsiyonda hangi kart POS'u ya da yeni nesil yazar kasa POS'u var (marka, banka)? | "Odaya yolla" (Faz 2), kart POS entegrasyonu ya da SoftPOS | Açık |
 
 ## Tedarikçilere
 

@@ -3,7 +3,7 @@
  * Her alanın adaptör tipi kendi sözleşmesidir (src/entegrasyon/sozlesmeler, kanal için src/moduller/kanal/tipler.ts).
  */
 export type Alan =
-  | 'kanal_yoneticisi' | 'odeme' | 'efatura' | 'kbs' | 'tga' | 'mesaj' | 'eposta' | 'kur' | 'muhasebe'
+  | 'kanal_yoneticisi' | 'pms' | 'odeme' | 'efatura' | 'kbs' | 'tga' | 'mesaj' | 'eposta' | 'kur' | 'muhasebe'
   | 'kimlik_dogrulama' | 'kilit' | 'llm' | 'rakip_fiyat' | 'etkinlik' | 'yorum' | 'wifi';
 
 export interface SaglayiciBilgisi {
