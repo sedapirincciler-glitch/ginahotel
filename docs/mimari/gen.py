@@ -1,6 +1,6 @@
 import html
 E=html.escape
-W,H=1400,930
+W,H=1400,970
 o=[]
 def box(x,y,w,h,cls,t,s=None,s2=None,id=None,mode=None):
     a=f' id="{id}"' if id else ''
@@ -67,11 +67,11 @@ cyl(760,616,220,100,'Dosya deposu','Excel içe aktarma','PDF raporlar')
 label(40,746,'PostgreSQL · Türkiye’de barındırma · her tabloda otel_id + satır düzeyi güvenlik (RLS) · şifreli yedek','zs')
 label(40,770,'Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt dışı sağlayıcılar KVKK aktarım envanterinde','zs')
 # externals
-o.append('<rect class="bd ext" x="1080" y="128" width="300" height="760" rx="10"/>')
+o.append('<rect class="bd ext" x="1080" y="128" width="300" height="812" rx="10"/>')
 label(1096,150,'Dış sistemler (yalnızca adaptörlerle)','zt')
-ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS (entegratör), TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kapı kilidi, anahtar kutusu','Seam · TTLock, Nuki, KeyNest'),('kd','Kimlik doğrulama, tarayıcı','Sumsub · resepsiyon tarayıcısı'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
+ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Otelin özel entegratörü'),('pos','Restoran POS, yazar kasa','Odaya yolla · Faz 2'),('ya','Yasal bildirim','KBS (entegratör), TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kapı kilidi, anahtar kutusu','Seam · TTLock, Nuki, KeyNest'),('kd','Kimlik doğrulama, tarayıcı','Sumsub · resepsiyon tarayıcısı'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
 for i,(id,t,s) in enumerate(ex):
-    box(1096,164+i*66,268,56,'ex',t,s,id=id)
+    box(1096,164+i*62,268,54,'ex',t,s,id=id)
 # bus -> externals
 o.append('<path class="ln thick" d="M1026 490 L1078 490" marker-start="url(#ah)" marker-end="url(#ah)"/>')
 # channel->extpms in mode B

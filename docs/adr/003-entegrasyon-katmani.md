@@ -15,7 +15,7 @@ Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. 
 | 0 | **Dış PMS** | GinaHotel PMS kullanmayan otel: rezervasyon özeti, anlık misafir sorgusu, isteğe bağlı yazma | ↔ | Elektraweb, Opera, Sedna, Mews (HotelRunner **yok**) | Modüler | 🟡 `sozlesmeler/pms.ts` | Kişisel veri saklanmaz (teyit edilecek) |
 | 1 | **Kanal yöneticisi** | OTA dağıtımı: müsaitlik, fiyat, kısıt → ; rezervasyon ← | ↔ | Channex, SiteMinder, pilotların kullandıkları (HotelRunner **yok**) | PMS | ✅ ADR-002 | Misafir adı, iletişim · yurt dışı |
 | 2 | **Ödeme** | Self rezervasyonda provizyon/tahsilat, ödeme linki, depozito, iade | ↔ | iyzico (sonra PayTR) | PMS | 🟡 `sozlesmeler/odeme.ts` | Kart verisi bizde **yok** (token) |
-| 3 | **e-Fatura / e-Arşiv** | Her tahsilatın faturası | → | Entegratör seçilecek | PMS | ⬜ | Misafir adı, VKN/TCKN · Türkiye |
+| 3 | **e-Fatura / e-Arşiv** | Her tahsilatın faturası; otel kendi VKN'si ve entegratörüyle keser | → | Özel entegratör (pilotların kullandığı) | PMS | 🟡 `sozlesmeler/efatura.ts` | Misafir adı, VKN/TCKN · Türkiye |
 | 4 | **KBS** | Misafir giriş/çıkış bildirimi (yasal); resepsiyon check-in'i ve self check-in | → | Bulut KBS, Kimlik Bildirim Sistemi | PMS | 🟡 `sozlesmeler/yasal.ts` | Kimlik no, uyruk · Türkiye |
 | 5 | **TGA günlük istatistik** | Gecelik konaklama istatistiği (16 Haz 2026'dan beri zorunlu) | → | TGA servisi (yol teyit edilecek) | PMS | 🟡 `sozlesmeler/yasal.ts` (alanlar yer tutucu) | Toplu sayılar |
 | 6 | **Mesajlaşma** | Rezervasyon onayı, ödeme linki, check-in linki, kapı kodu, otelciye kritik uyarı | → (teslim durumu ←) | WhatsApp: Twilio/Meta · SMS: Netgsm · e-posta: işlemsel servis | 1 (e-posta), 3 | ⬜ | Telefon, e-posta · yurt dışı (Twilio) |
@@ -28,6 +28,7 @@ Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. 
 | 13 | **Etkinlik ve tatil takvimi** | Talep tahmini | ← | Seçilecek | 2 | ⬜ | Yok |
 | 14 | **Yorum kaynakları** | Booking, Google, TripAdvisor yorumları | ← | Seçilecek | 4 | ⬜ | Misafir adı |
 | 15 | **Wi-Fi / 5651** | Erişim kayıtları (yasal) | ← | Seçilecek | 3 | ⬜ | Cihaz/IP |
+| 15b | **Restoran/bar POS, yazar kasa ("odaya yolla")** | Harcamayı oda hesabına yazma | ← | POS firmaları bize bağlanır (açık API uç noktası) | 2 | 🟡 `sozlesmeler/oda-hesabi.ts` | Misafir adı (kısaltılmış) |
 | 16 | **Kendi açık API'miz + giden webhook** | Dış geliştiriciler, fizibilite `model.json` API'si, otelin diğer sistemleri | → | — | 2 | ⬜ | Otel izniyle |
 | 17 | **Şablon tabloları** (Cenk) | Bütçe/fizibilite kuralları → `model.json` | ← | Claude Sheets / Google Sheets | — | (skill ile) | Yok |
 

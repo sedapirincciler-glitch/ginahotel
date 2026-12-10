@@ -76,7 +76,7 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
 </style>
 <section aria-label="Mimari diyagram">
 <div class="fig scroll">
-<svg viewBox="0 0 1400 930" role="img" aria-labelledby="dt dd"><title id="dt">GinaHotel yazılım mimarisi</title><desc id="dd">İstemciler API katmanına, API katmanı modüler monolit içindeki alan modüllerine bağlanır. Modüller olay yolu üzerinden haberleşir ve dış sistemlere entegrasyon katmanındaki adaptörlerle bağlanır ve dış sistemlere adaptörlerle bağlanır. Veri PostgreSQL üzerinde, Türkiye’de durur.</desc>
+<svg viewBox="0 0 1400 970" role="img" aria-labelledby="dt dd"><title id="dt">GinaHotel yazılım mimarisi</title><desc id="dd">İstemciler API katmanına, API katmanı modüler monolit içindeki alan modüllerine bağlanır. Modüller olay yolu üzerinden haberleşir ve dış sistemlere entegrasyon katmanındaki adaptörlerle bağlanır ve dış sistemlere adaptörlerle bağlanır. Veri PostgreSQL üzerinde, Türkiye’de durur.</desc>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="var(--ink)"/></marker></defs>
 <text class="zt" x="20" y="22" text-anchor="start">İstemciler</text>
 <g class="cl"><rect x="20" y="34" width="188" height="58" rx="6"/>
@@ -202,51 +202,55 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
 </g>
 <text class="zs" x="40" y="746" text-anchor="start">PostgreSQL · Türkiye’de barındırma · her tabloda otel_id + satır düzeyi güvenlik (RLS) · şifreli yedek</text>
 <text class="zs" x="40" y="770" text-anchor="start">Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt dışı sağlayıcılar KVKK aktarım envanterinde</text>
-<rect class="bd ext" x="1080" y="128" width="300" height="760" rx="10"/>
+<rect class="bd ext" x="1080" y="128" width="300" height="812" rx="10"/>
 <text class="zt" x="1096" y="150" text-anchor="start">Dış sistemler (yalnızca adaptörlerle)</text>
-<g class="ex" id="cm"><rect x="1096" y="164" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="182.5" text-anchor="middle" dominant-baseline="central">Kanal yöneticileri</text>
-<text class="bs" id="cm-s1" x="1230.0" y="201.5" text-anchor="middle" dominant-baseline="central">Channex, SiteMinder → OTA’lar</text>
+<g class="ex" id="cm"><rect x="1096" y="164" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="181.5" text-anchor="middle" dominant-baseline="central">Kanal yöneticileri</text>
+<text class="bs" id="cm-s1" x="1230.0" y="200.5" text-anchor="middle" dominant-baseline="central">Channex, SiteMinder → OTA’lar</text>
 </g>
-<g class="ex" id="dp"><rect x="1096" y="230" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="248.5" text-anchor="middle" dominant-baseline="central">Dış PMS</text>
-<text class="bs" id="dp-s1" x="1230.0" y="267.5" text-anchor="middle" dominant-baseline="central">Elektraweb, Opera, Sedna, Mews</text>
+<g class="ex" id="dp"><rect x="1096" y="226" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="243.5" text-anchor="middle" dominant-baseline="central">Dış PMS</text>
+<text class="bs" id="dp-s1" x="1230.0" y="262.5" text-anchor="middle" dominant-baseline="central">Elektraweb, Opera, Sedna, Mews</text>
 </g>
-<g class="ex" id="od"><rect x="1096" y="296" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="314.5" text-anchor="middle" dominant-baseline="central">Ödeme</text>
-<text class="bs" id="od-s1" x="1230.0" y="333.5" text-anchor="middle" dominant-baseline="central">iyzico · link, depozito, iade</text>
+<g class="ex" id="od"><rect x="1096" y="288" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="305.5" text-anchor="middle" dominant-baseline="central">Ödeme</text>
+<text class="bs" id="od-s1" x="1230.0" y="324.5" text-anchor="middle" dominant-baseline="central">iyzico · link, depozito, iade</text>
 </g>
-<g class="ex" id="ef"><rect x="1096" y="362" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="380.5" text-anchor="middle" dominant-baseline="central">e-Fatura, e-Arşiv</text>
-<text class="bs" id="ef-s1" x="1230.0" y="399.5" text-anchor="middle" dominant-baseline="central">Entegratör (seçilecek)</text>
+<g class="ex" id="ef"><rect x="1096" y="350" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="367.5" text-anchor="middle" dominant-baseline="central">e-Fatura, e-Arşiv</text>
+<text class="bs" id="ef-s1" x="1230.0" y="386.5" text-anchor="middle" dominant-baseline="central">Otelin özel entegratörü</text>
 </g>
-<g class="ex" id="ya"><rect x="1096" y="428" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="446.5" text-anchor="middle" dominant-baseline="central">Yasal bildirim</text>
-<text class="bs" id="ya-s1" x="1230.0" y="465.5" text-anchor="middle" dominant-baseline="central">KBS (entegratör), TGA</text>
+<g class="ex" id="pos"><rect x="1096" y="412" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="429.5" text-anchor="middle" dominant-baseline="central">Restoran POS, yazar kasa</text>
+<text class="bs" id="pos-s1" x="1230.0" y="448.5" text-anchor="middle" dominant-baseline="central">Odaya yolla · Faz 2</text>
 </g>
-<g class="ex" id="ms"><rect x="1096" y="494" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="512.5" text-anchor="middle" dominant-baseline="central">Mesajlaşma</text>
-<text class="bs" id="ms-s1" x="1230.0" y="531.5" text-anchor="middle" dominant-baseline="central">WhatsApp, SMS, e-posta</text>
+<g class="ex" id="ya"><rect x="1096" y="474" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="491.5" text-anchor="middle" dominant-baseline="central">Yasal bildirim</text>
+<text class="bs" id="ya-s1" x="1230.0" y="510.5" text-anchor="middle" dominant-baseline="central">KBS (entegratör), TGA</text>
 </g>
-<g class="ex" id="kl"><rect x="1096" y="560" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="578.5" text-anchor="middle" dominant-baseline="central">Kapı kilidi, anahtar kutusu</text>
-<text class="bs" id="kl-s1" x="1230.0" y="597.5" text-anchor="middle" dominant-baseline="central">Seam · TTLock, Nuki, KeyNest</text>
+<g class="ex" id="ms"><rect x="1096" y="536" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="553.5" text-anchor="middle" dominant-baseline="central">Mesajlaşma</text>
+<text class="bs" id="ms-s1" x="1230.0" y="572.5" text-anchor="middle" dominant-baseline="central">WhatsApp, SMS, e-posta</text>
 </g>
-<g class="ex" id="kd"><rect x="1096" y="626" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="644.5" text-anchor="middle" dominant-baseline="central">Kimlik doğrulama, tarayıcı</text>
-<text class="bs" id="kd-s1" x="1230.0" y="663.5" text-anchor="middle" dominant-baseline="central">Sumsub · resepsiyon tarayıcısı</text>
+<g class="ex" id="kl"><rect x="1096" y="598" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="615.5" text-anchor="middle" dominant-baseline="central">Kapı kilidi, anahtar kutusu</text>
+<text class="bs" id="kl-s1" x="1230.0" y="634.5" text-anchor="middle" dominant-baseline="central">Seam · TTLock, Nuki, KeyNest</text>
 </g>
-<g class="ex" id="ll"><rect x="1096" y="692" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="710.5" text-anchor="middle" dominant-baseline="central">Yapay zekâ</text>
-<text class="bs" id="ll-s1" x="1230.0" y="729.5" text-anchor="middle" dominant-baseline="central">Claude API</text>
+<g class="ex" id="kd"><rect x="1096" y="660" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="677.5" text-anchor="middle" dominant-baseline="central">Kimlik doğrulama, tarayıcı</text>
+<text class="bs" id="kd-s1" x="1230.0" y="696.5" text-anchor="middle" dominant-baseline="central">Sumsub · resepsiyon tarayıcısı</text>
 </g>
-<g class="ex" id="yo"><rect x="1096" y="758" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="776.5" text-anchor="middle" dominant-baseline="central">Yorum kaynakları</text>
-<text class="bs" id="yo-s1" x="1230.0" y="795.5" text-anchor="middle" dominant-baseline="central">Booking, Google, TripAdvisor</text>
+<g class="ex" id="ll"><rect x="1096" y="722" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="739.5" text-anchor="middle" dominant-baseline="central">Yapay zekâ</text>
+<text class="bs" id="ll-s1" x="1230.0" y="758.5" text-anchor="middle" dominant-baseline="central">Claude API</text>
 </g>
-<g class="ex" id="kr"><rect x="1096" y="824" width="268" height="56" rx="6"/>
-<text class="bt" x="1230.0" y="842.5" text-anchor="middle" dominant-baseline="central">Kur</text>
-<text class="bs" id="kr-s1" x="1230.0" y="861.5" text-anchor="middle" dominant-baseline="central">TCMB</text>
+<g class="ex" id="yo"><rect x="1096" y="784" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="801.5" text-anchor="middle" dominant-baseline="central">Yorum kaynakları</text>
+<text class="bs" id="yo-s1" x="1230.0" y="820.5" text-anchor="middle" dominant-baseline="central">Booking, Google, TripAdvisor</text>
+</g>
+<g class="ex" id="kr"><rect x="1096" y="846" width="268" height="54" rx="6"/>
+<text class="bt" x="1230.0" y="863.5" text-anchor="middle" dominant-baseline="central">Kur</text>
+<text class="bs" id="kr-s1" x="1230.0" y="882.5" text-anchor="middle" dominant-baseline="central">TCMB</text>
 </g>
 <path class="ln thick" d="M1026 490 L1078 490" marker-start="url(#ah)" marker-end="url(#ah)"/>
 <g id="dagitim" class="fade"><path class="ln dash" d="M1364 194 C1392 194 1392 265 1364 265" fill="none" marker-start="url(#ah)" marker-end="url(#ah)"/></g>
@@ -300,7 +304,8 @@ A:[["OTA rezervasyonu","OTA → kanal yöneticisi → webhook → adaptör (ente
 ["Misafirden tahsilat","Folyo → entegrasyon katmanı → ödeme adaptörü → iyzico (ödeme linki ya da 3D Secure sayfası) → imzalı bildirim → folyo kapanır","Tutar, ödeme belirteci; kart verisi yok","e","Tam"],
 ["Depozito (provizyon)","Online check-in → iyzico provizyon (bloke) → çıkışta harcanan kadar kapama, kalanı serbest","Provizyon belirteci","e","Tam"],
 ["POS, nakit, havale, OTA tahsilatı","Sağlayıcı yok: folyoya elle kayıt. OTA tahsil ettiyse misafirden istenmez; sanal kart ilk sürümde POS'tan çekilir","Tahsilat kaydı","e","Tam"],
-["Fatura","Folyo kapanışı → iş kuyruğu → e-Fatura entegratörü","Fatura numarası, durum","e","Tam"],
+["Fatura (e-Fatura / e-Arşiv)","Folyo kapanışı → iş kuyruğu → e-Fatura adaptörü → otelin kendi özel entegratörü → GİB. Alıcı mükellefse e-Fatura, değilse e-Arşiv; PDF misafire e-postayla","Fatura numarası, durum","e","Tam"],
+["Odaya yolla (restoran, bar)","POS → açık API'miz (oda ve misafir sorgusu → harcamayı yaz) → folyo → çıkışta otel faturasına girer. Faz 2; küçük otellerde ekstralar resepsiyondan folyoya girilir","Harcama kalemi, POS fiş no","x","Faz 2"],
 ["KBS bildirimi","Resepsiyonda check-in ya da self check-in'de ilk kapı açılışı → iş kuyruğu → KBS adaptörü → entegratör → Emniyet / Jandarma. Her misafir ayrı; çıkışta çıkış bildirimi; hata olursa acil uyarı ve elle bildirim","Bildirim durumu ve saati; kimlik no şifreli (saklama süresi hukukçu)","e","Tam"],
 ["Kapı kodu, anahtar kutusu","Kimlik onayı → kod üret → iş kuyruğu → kilit adaptörü (Seam) → kilit/kutu bulutu → cihaz. İlk açılış olayı webhook ile döner ve KBS'yi tetikler; kilit çevrimdışıysa yedek kod","Kod şifreli, açılış olayları; misafir adı kilide gitmez","e","Tam"],
 ["Kimlik tarayıcı (resepsiyon)","Belge tarayıcı → yerel köprü ya da cihaz API'si → misafir kaydı alanları dolar → KBS. Self check-in'de aynı işi misafirin telefonu yapar (Sumsub)","Okunan alanlar şifreli; görüntü saklanmaz","x","Cihaz seçilecek"],
@@ -315,7 +320,8 @@ B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış 
 ["Misafirden tahsilat","Ödeme linki bizden gönderilebilir (iyzico); sonuç dış PMS folyosuna yazılır, PMS izin vermiyorsa otelci elle işler","Ödeme belirteci","x","Şartlı"],
 ["Depozito (provizyon)","Self check-in ile çalışır; kapama tutarı dış PMS folyosundan okunur (destekliyorsa)","Provizyon belirteci","x","Şartlı"],
 ["POS, nakit, havale, OTA tahsilatı","Dış PMS'te yönetilir; bize gelmez","—","x","Onlarda"],
-["Fatura","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"],
+["Fatura (e-Fatura / e-Arşiv)","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"],
+["Odaya yolla (restoran, bar)","POS dış PMS'e bağlanır; bizim uç noktamız kapalı","—","x","Onlarda"],
 ["KBS bildirimi","Resepsiyon check-in'ini dış PMS bildirir. Self check-in'de: dış PMS KBS yapıyorsa biz bildirmeyiz (çift bildirim olmasın), yapmıyorsa biz bildiririz","Bildirim durumu","x","Otel ayarına göre"],
 ["Kapı kodu, anahtar kutusu","Çalışır: rezervasyon dış PMS'ten okunur, kod bizde üretilir, kilit bizim adaptörle. Otelin kilit sistemi dış PMS'e bağlıysa kodu o üretir","Kod şifreli","s","Çalışır, şartlı"],
 ["Kimlik tarayıcı (resepsiyon)","Resepsiyon dış PMS'te; tarayıcı onun sistemine bağlı. Self check-in'deki kimlik doğrulama bizde çalışır","—","x","Onlarda"],

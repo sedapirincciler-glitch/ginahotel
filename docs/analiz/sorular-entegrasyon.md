@@ -15,6 +15,7 @@ Cevap gelince ilgili ADR ve sözleşme dosyası güncellenir, satır "Cevapland�
 | P6 | TGA bildirimini bugün kim, nasıl gönderiyor? | TGA adaptörü | Açık |
 | P7 | Muhasebe programınız ve e-Fatura entegratörünüz hangisi? | e-Fatura ve gider içe aktarma | Açık |
 | P8 | Kanal bazında komisyon oranları | Net oda geliri, bütçe | Açık (S-24) |
+| P9 | Restoran, bar, spa gibi satış noktası var mı? Hangi POS / yazar kasa kullanılıyor, odaya yazma yapılıyor mu? | "Odaya yolla" uç noktası (Faz 2) | Açık |
 
 ## Tedarikçilere
 
@@ -35,6 +36,8 @@ Cevap gelince ilgili ADR ve sözleşme dosyası güncellenir, satır "Cevapland�
 | H2 | KBS bildirim süresi ve sorumlu taraf (C2) | Açık |
 | H3 | Misafir verisi saklama süreleri (KBS kaydı, kapı açılış kayıtları) | Açık |
 | H4 | KDV ve konaklama vergisi ayrıştırma formülü (kanallara vergi dahil fiyat için de gerekli) | Açık |
+| H5 | Restoran/bar harcaması odaya yazılınca yazar kasadan bilgi fişi mi çıkar, harcama otel faturasına nasıl girer? | Açık |
+| H6 | Yabancı misafire e-Arşiv: zorunlu alanlar (pasaport, uyruk), döviz faturada kur; fatura iptal ve iade süreleri | Açık |
 
 ## Bizim kararımız
 
