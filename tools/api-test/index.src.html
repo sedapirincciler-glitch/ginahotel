@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GinaHotel API test konsolu</title>
+<meta name="claude:search" content="Bütçe API'sini denemek için bir test konsolu. Kullanıcı otel, ay, kanal ve gider bilgilerini forma girer ya da JSON olarak düzenler, isteği gönderir ve yıl özeti, aylık sonuç tablosu, uyarılar ve ham API cevabını görür. Sade, beyaz zeminli, yeşil ve pembe bloklu bir iş aracı; Postman benzeri bir API deneme ekranı.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sakin, net bir iş aracı; Cenk'in finans gözüyle okuyacağı test ekranı
+   IDEA: ilaç kutusu etiketi — sayfa dikdörtgen bloklara bölünmüş; istek bloğu, sonuç bloğu
+   PICTURE: canlı sonuç: yıl kârı büyük, yanında aylık kâr çubukları
+   COLOUR and TYPE: beyaz, zümrüt #00a86b, açık pembe #ffd6e0, siyah; gece #04140d. Schibsted Grotesk
+   LAYOUT: üstte uç nokta seçici, solda istek, sağda sonuç; 900px altında üst üste */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#eaf5ef);--mut:light-dark(#4d5a53,#9fb5aa);--em:#00a86b;--emd:light-dark(#007a4e,#3fd39a);--pk:light-dark(#ffd6e0,#3a1c25);--ln:light-dark(#d9e2dd,#1d3a2d);--card:light-dark(#f6faf8,#0a2219);--bad:light-dark(#c4263d,#ff8095)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0;text-wrap:balance}h2{font-size:20px;font-weight:800}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:8px 10px;min-height:44px;width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--em);outline-offset:1px}
+.btn{min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--ink);background:transparent;cursor:pointer;font-weight:600;white-space:nowrap}
+.btn.pri{background:var(--em);border-color:var(--em);color:#fff}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;padding:24px max(4vw,16px) 18px;border-bottom:4px solid var(--em)}
+.top h1{font-size:clamp(28px,4vw,40px);font-weight:800}
+.top p{margin:6px 0 0;color:var(--mut);max-width:70ch}
+.note{margin:0 max(4vw,16px);margin-top:16px;padding:12px 16px;background:var(--pk);border-radius:6px;font-size:15px}
+.ep{display:flex;flex-wrap:wrap;gap:8px;padding:16px max(4vw,16px) 0}
+.ep button{display:flex;gap:10px;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--ln);border-radius:6px;background:var(--card);cursor:pointer}
+.ep button[aria-pressed=true]{border-color:var(--em);box-shadow:inset 0 -3px 0 var(--em)}
+.m{font-size:13px;font-weight:800;padding:2px 7px;border-radius:4px;background:var(--ink);color:var(--bg)}
+.m.post{background:var(--em);color:#fff}
+code{font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){.top{grid-template-columns:1fr}}
+</style>
+<header class="top">
+  <div>
+    <h1>Bütçe API'si test konsolu</h1>
+    <p>Bir otelin yıl bütçesini girip API'nin ne hesapladığını gör. Sonuç, bütçe Excel'inde gördüğün rakamlarla aynı olmalı; farklıysa not alıp bize gönder.</p>
+  </div>
+  <button class="btn" id="loadSample" type="button">Örnek oteli yükle</button>
+</header>
+<p class="note"><b>Nasıl çalışıyor:</b> Sunucu henüz internette yayında değil. Bu sayfa, sunucudaki API kodunun aynısını tarayıcıda çalıştırıyor. İstek ve cevap birebir sunucununki gibi; sunucu yayına çıkınca aynı istekler oraya gidecek. Açılışta yüklenen örnek otelin rakamları uydurmadır, yalnızca denemek içindir.</p>
+<nav class="ep" aria-label="Uç noktalar">
+  <button type="button" data-ep="calc" aria-pressed="true"><span class="m post">POST</span><code>/v1/budgets/calculate</code></button>
+  <button type="button" data-ep="keys" aria-pressed="false"><span class="m">GET</span><code>/v1/budget-keys</code></button>
+</nav>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;padding:20px max(4vw,16px) 48px;max-width:1500px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.box{border:1px solid var(--ln);border-radius:8px;padding:18px;background:var(--bg)}
+.box+.box{margin-top:16px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tabs{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.tabs button{min-height:40px;padding:0 14px;border:0;background:transparent;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mut)}
+label>input,label>select{margin-top:4px;color:var(--ink);font-weight:400}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 6px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mut)}
+td input{min-height:38px;padding:4px 6px;text-align:right;font-size:15px;width:84px}
+.rowx{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,2.4fr) 44px;gap:8px;align-items:end;margin-bottom:10px}
+.rowc{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:end;margin-bottom:10px}
+.del{min-height:44px;border:1px solid var(--ln);border-radius:6px;background:transparent;cursor:pointer;font-size:20px;line-height:1}
+.add{border-style:dashed}
+.hint{font-size:13px;color:var(--mut);margin:4px 0 0}
+textarea{min-height:420px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.send{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.err{color:var(--bad);font-weight:600}
+@media(max-width:600px){.rowx,.rowc{grid-template-columns:1fr 1fr}.rowx .wide{grid-column:1/-1}}
+</style>
+<main class="wrap">
+<section aria-label="İstek">
+  <div id="reqCalc">
+    <div class="box">
+      <div class="head"><h2>İstek</h2>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-mode="form">Form</button><button role="tab" aria-selected="false" data-mode="json">JSON</button></div>
+      </div>
+      <div id="formMode">
+        <div class="grid">
+          <label>Otel adı<input id="h_name"></label>
+          <label>Bütçe yılı<input id="h_year" type="number" inputmode="numeric"></label>
+          <label>Oda sayısı<input id="h_rooms" type="number" inputmode="numeric"></label>
+          <label>Raporlama para birimi<select id="h_rcur"><option>EUR</option><option>TRY</option></select></label>
+          <label>ADR para birimi<select id="h_acur"><option>EUR</option><option>TRY</option></select></label>
+        </div>
+        <h3 style="font-size:16px;margin:20px 0 6px">Aylar</h3>
+        <p class="hint">Doluluk 72 ya da 0,72 yazılabilir. ADR vergi hariç. Kur: 1 EUR = ? TRY. Kapalı ayda açık gün 0.</p>
+        <div class="scroll"><table id="months"></table></div>
+        <h3 style="font-size:16px;margin:20px 0 6px">Kanallar</h3>
+        <div id="channels"></div>
+        <button class="btn add" type="button" id="addCh">+ Kanal ekle</button>
+        <h3 style="font-size:16px;margin:20px 0 6px">Giderler</h3>
+        <p class="hint">Aylık tutar: tek sayı yazarsan 12 aya aynı tutar gider; ya da 12 değeri virgülle değil boşlukla ayır. Değişken giderde tutar satılan oda gecesi başına.</p>
+        <div id="expenses"></div>
+        <button class="btn add" type="button" id="addEx">+ Gider ekle</button>
+      </div>
+      <div id="jsonMode" hidden>
+        <textarea id="json" spellcheck="false" aria-label="İstek gövdesi (JSON)"></textarea>
+        <p class="hint">Buradaki değişiklik Form'a geri dönünce forma da yansır.</p>
+      </div>
+      <div class="send"><button class="btn pri" id="send" type="button">İsteği gönder</button><span id="sendMsg" role="status"></span></div>
+    </div>
+  </div>
+  <div id="reqKeys" class="box" hidden>
+    <h2>İstek</h2>
+    <p>Bu uç nokta girdi almaz. Bütçedeki tüm satır ve KPI anahtarlarını, sürüm numarasıyla döndürür.</p>
+    <button class="btn pri" id="sendKeys" type="button">İsteği gönder</button>
+  </div>
+</section>
+
+<style>
+.res h2{margin-bottom:12px}
+.status{display:inline-block;font-weight:800;font-size:14px;padding:3px 10px;border-radius:4px;background:var(--em);color:#fff}
+.status.bad{background:var(--bad)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;align-items:stretch;background:var(--card);border-radius:8px;padding:18px;margin:14px 0}
+.big{font-size:clamp(34px,5vw,52px);font-weight:800;line-height:1.05;white-space:nowrap}
+.kp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-top:14px}
+.kp div{font-size:13px;color:var(--mut)}.kp b{display:block;font-size:20px;color:var(--ink);white-space:nowrap}
+.bars{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:center;height:180px;position:relative}
+.bars .col{height:100%;display:flex;flex-direction:column;justify-content:center;position:relative}
+.bars .b{position:absolute;left:0;right:0;border-radius:2px}
+.bars .lbl{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut)}
+.bars .zero{position:absolute;left:0;right:0;border-top:1px solid var(--mut)}
+.warn{background:var(--pk);border-radius:6px;padding:10px 14px;margin:10px 0;font-size:15px}
+.warn li{margin:2px 0}
+.json{background:var(--card);border-radius:6px;padding:12px;max-height:420px;overflow:auto;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre;margin:8px 0 0}
+details{margin-top:14px;border-top:1px solid var(--ln);padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.neg{color:var(--bad)}
+.empty{color:var(--mut);padding:40px 0;text-align:center}
+@media(max-width:600px){.hero{grid-template-columns:1fr}}
+</style>
+<section class="box res" aria-label="Cevap" id="res"><h2>Cevap</h2><p class="empty">İsteği gönderince sonuç burada görünür.</p></section>
+</main>
+
+<script>/*ENGINE*/</script>
+<script>
+{
+const SAMPLE = /*SAMPLE*/;
+const AY = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+const MF = [['open_days','Açık gün'],['closed_room_nights','Kapalı oda gecesi'],['occupancy','Doluluk %'],['adr','ADR'],['other_revenue','Diğer gelir'],['fx_rate','Kur']];
+const KEY_TR = {};
+try { for (const k of GinaAPI.budgetKeys().keys) KEY_TR[k.key] = k.name_tr; } catch (e) {}
+const CATS = Object.entries(KEY_TR).filter(([k]) => /^G\d\d$/.test(k)).map(([, v]) => v);
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = (v) => { if (v === '' || v == null) return undefined; const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+let body = blank(), mode = 'form', ep = 'calc';
+
+function blank() {
+  return { hotel: { name: '', year: new Date().getFullYear() + 1, room_count: 10, reporting_currency: 'EUR', adr_currency: 'EUR' },
+    months: AY.map(() => ({ open_days: 0, closed_room_nights: 0, occupancy: 0, adr: 0, other_revenue: 0, fx_rate: null })), channels: [], expenses: [] };
+}
+try { const s = localStorage.getItem('gina-api-test'); if (s) body = JSON.parse(s); } catch (e) {}
+const save = () => { try { localStorage.setItem('gina-api-test', JSON.stringify(body)); } catch (e) {} };
+
+function renderForm() {
+  const h = body.hotel;
+  $('h_name').value = h.name ?? ''; $('h_year').value = h.year ?? ''; $('h_rooms').value = h.room_count ?? '';
+  $('h_rcur').value = h.reporting_currency ?? 'EUR'; $('h_acur').value = h.adr_currency ?? h.reporting_currency ?? 'EUR';
+  $('months').innerHTML = '<thead><tr><th></th>' + AY.map((a) => `<th>${a}</th>`).join('') + '</tr></thead><tbody>' +
+    MF.map(([f, t]) => `<tr><td>${t}</td>` + body.months.map((m, i) =>
+      `<td><input data-m="${i}" data-f="${f}" inputmode="decimal" value="${esc(m[f] ?? '')}" aria-label="${t} ${AY[i]}"></td>`).join('') + '</tr>').join('') + '</tbody>';
+  $('channels').innerHTML = (body.channels ?? []).map((c, i) => `<div class="rowc">
+    <label>Kanal<input data-c="${i}" data-f="name" value="${esc(c.name)}"></label>
+    <label>Pay %<input data-c="${i}" data-f="share" inputmode="decimal" value="${esc(c.share)}"></label>
+    <label>Komisyon %<input data-c="${i}" data-f="commission" inputmode="decimal" value="${esc(c.commission)}"></label>
+    <button class="del" type="button" data-delc="${i}" aria-label="Kanalı sil">×</button></div>`).join('');
+  $('expenses').innerHTML = (body.expenses ?? []).map((e, i) => `<div class="rowx">
+    <label>Kategori<input data-e="${i}" data-f="category" list="cats" value="${esc(e.category)}"></label>
+    <label>Davranış<select data-e="${i}" data-f="behavior"><option value="fixed"${e.behavior !== 'variable' ? ' selected' : ''}>Sabit</option><option value="variable"${e.behavior === 'variable' ? ' selected' : ''}>Değişken</option></select></label>
+    <label>PB<select data-e="${i}" data-f="currency"><option${e.currency !== 'TRY' ? ' selected' : ''}>EUR</option><option${e.currency === 'TRY' ? ' selected' : ''}>TRY</option></select></label>
+    <label class="wide">Aylık tutar<input data-e="${i}" data-f="monthly" inputmode="decimal" value="${esc(Array.isArray(e.monthly) ? e.monthly.join(' ') : e.monthly)}"></label>
+    <button class="del" type="button" data-dele="${i}" aria-label="Gideri sil">×</button></div>`).join('') +
+    `<datalist id="cats">${CATS.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`;
+}
+
+document.addEventListener('input', (ev) => {
+  const t = ev.target, d = t.dataset;
+  if (t.id === 'json') return;
+  if (t.id?.startsWith('h_')) {
+    const h = body.hotel, v = t.value;
+    if (t.id === 'h_name') h.name = v; if (t.id === 'h_year') h.year = num(v); if (t.id === 'h_rooms') h.room_count = num(v);
+    if (t.id === 'h_rcur') h.reporting_currency = v; if (t.id === 'h_acur') h.adr_currency = v;
+  } else if (d.m != null) {
+    const v = num(t.value); body.months[d.m][d.f] = d.f === 'fx_rate' && v === undefined ? null : (v ?? 0);
+  } else if (d.c != null) {
+    body.channels[d.c][d.f] = d.f === 'name' ? t.value : num(t.value);
+  } else if (d.e != null) {
+    if (d.f === 'monthly') { const p = t.value.trim().split(/\s+/).filter(Boolean).map(num); body.expenses[d.e].monthly = p.length === 1 ? p[0] : p; }
+    else body.expenses[d.e][d.f] = t.value;
+  } else return;
+  save();
+});
+document.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') ev.target.dispatchEvent(new Event('input', { bubbles: true })); });
+document.addEventListener('click', (ev) => {
+  const d = ev.target.closest('button')?.dataset; if (!d) return;
+  if (d.delc != null) { body.channels.splice(d.delc, 1); renderForm(); save(); }
+  if (d.dele != null) { body.expenses.splice(d.dele, 1); renderForm(); save(); }
+  if (d.mode) setMode(d.mode);
+  if (d.ep) setEp(d.ep);
+});
+$('addCh').onclick = () => { (body.channels ??= []).push({ name: '', share: 0, commission: 0 }); renderForm(); save(); };
+$('addEx').onclick = () => { (body.expenses ??= []).push({ category: '', behavior: 'fixed', currency: body.hotel.reporting_currency, monthly: 0 }); renderForm(); save(); };
+$('loadSample').onclick = () => { body = structuredClone(SAMPLE); renderForm(); $('json').value = JSON.stringify(body, null, 2); save(); setEp('calc'); send(); };
+
+function setMode(m) {
+  if (m === mode) return;
+  if (m === 'form') {
+    try { body = JSON.parse($('json').value); save(); } catch (e) { $('sendMsg').innerHTML = '<span class="err">JSON okunamadı: ' + esc(e.message) + '</span>'; return; }
+    renderForm();
+  } else $('json').value = JSON.stringify(body, null, 2);
+  mode = m; $('formMode').hidden = m !== 'form'; $('jsonMode').hidden = m !== 'json';
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-selected', b.dataset.mode === m));
+  $('sendMsg').textContent = '';
+}
+function setEp(e) {
+  ep = e; $('reqCalc').hidden = e !== 'calc'; $('reqKeys').hidden = e !== 'keys';
+  document.querySelectorAll('[data-ep]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ep === e));
+}
+
+const fmt = (v, cur) => v == null ? '–' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 }).format(v) + (cur ? ' ' + (cur === 'EUR' ? '€' : '₺') : '');
+const pct = (v) => v == null ? '–' : '%' + new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 }).format(v * 100);
+const dec = (v, cur) => v == null ? '–' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(v) + ' ' + (cur === 'EUR' ? '€' : '₺');
+const UNIT = { KPI_OCCUPANCY: 'p', RES_PROFIT_MARGIN: 'p', KPI_ADR: 'd', KPI_REVPAR: 'd', CAP_OPEN_DAYS: 'n', CAP_CLOSED_RN: 'n', CAP_AVAILABLE_RN: 'n', CAP_SOLD_RN: 'n' };
+const ORDER = ['CAP_OPEN_DAYS','CAP_AVAILABLE_RN','CAP_SOLD_RN','KPI_OCCUPANCY','KPI_ADR','KPI_REVPAR','R01','R02','RES_NET_ROOM_REVENUE','R03','RES_TOTAL_REVENUE','RES_TOTAL_EXPENSES','RES_GROSS_PROFIT','RES_PROFIT_MARGIN'];
+
+function jsonBlock(title, obj, open) {
+  const txt = JSON.stringify(obj, null, 2);
+  return `<details${open ? ' open' : ''}><summary>${title}</summary><button class="btn" type="button" data-copy>Kopyala</button><pre class="json">${esc(txt)}</pre></details>`;
+}
+document.addEventListener('click', async (ev) => {
+  if (!ev.target.matches('[data-copy]')) return;
+  const t = ev.target.nextElementSibling.textContent;
+  try { await navigator.clipboard.writeText(t); ev.target.textContent = 'Kopyalandı'; } catch (e) { ev.target.textContent = 'Kopyalanamadı, metni seçip kopyala'; }
+});
+
+function send() {
+  if (mode === 'json') { try { body = JSON.parse($('json').value); save(); } catch (e) { $('sendMsg').innerHTML = '<span class="err">JSON okunamadı: ' + esc(e.message) + '</span>'; return; } }
+  const t0 = performance.now();
+  let status = 200, out;
+  if (!Array.isArray(body.months) || body.months.length !== 12) { status = 400; out = { error: 'bad_request', message: 'months tam 12 ay olmalı' }; }
+  else { try { out = GinaAPI.calculateBudget(body); } catch (e) { status = 422; out = { error: 'invalid_budget_input', message: e.message }; } }
+  render(status, out, Math.max(1, Math.round(performance.now() - t0)));
+}
+$('send').onclick = send;
+$('sendKeys').onclick = () => {
+  const out = GinaAPI.budgetKeys();
+  $('res').innerHTML = `<h2>Cevap</h2><span class="status">200 OK</span>
+    <p>Anahtar sürümü <b>${out.version}</b>, ${out.keys.length} anahtar.</p>
+    <div class="scroll"><table><thead><tr><th>Anahtar</th><th style="text-align:left">Türkçe adı</th><th style="text-align:left">Tür</th><th style="text-align:left">Yıl nasıl toplanır</th></tr></thead><tbody>` +
+    out.keys.map((k) => `<tr><td><code>${esc(k.key)}</code></td><td style="text-align:left">${esc(k.name_tr)}</td><td style="text-align:left">${esc(k.type)}</td><td style="text-align:left">${k.aggregation.method === 'sum' ? 'topla' : esc(k.aggregation.numerator + ' ÷ ' + k.aggregation.denominator)}</td></tr>`).join('') +
+    `</tbody></table></div>` + jsonBlock('Ham cevap (JSON)', out);
+};
+
+function render(status, out, ms) {
+  const ok = status === 200;
+  let h = `<h2>Cevap</h2><span class="status${ok ? '' : ' bad'}">${status} ${ok ? 'OK' : status === 400 ? 'Hatalı istek' : 'İş kuralı hatası'}</span> <span class="hint">${ms} ms</span>`;
+  if (!ok) {
+    h += `<div class="warn" style="margin-top:14px"><b>Hesap yapılmadı.</b><br>${esc(out.message)}</div>`;
+  } else {
+    const L = out.lines, c = out.currency, p = L.RES_GROSS_PROFIT;
+    const mx = Math.max(1, ...p.months.map((v) => Math.abs(v ?? 0)));
+    const pos = Math.max(0, ...p.months.map((v) => v ?? 0)), neg = Math.max(0, ...p.months.map((v) => -(v ?? 0)));
+    const z = pos + neg ? pos / (pos + neg) * 100 : 50;
+    h += `<div class="hero"><div><div class="hint">Yıl brüt kârı</div><div class="big${p.year < 0 ? ' neg' : ''}">${fmt(p.year, c)}</div>
+      <div class="kp"><div>Doluluk<b>${pct(L.KPI_OCCUPANCY.year)}</b></div><div>ADR<b>${dec(L.KPI_ADR.year, c)}</b></div>
+      <div>RevPAR<b>${dec(L.KPI_REVPAR.year, c)}</b></div><div>Kâr marjı<b>${pct(L.RES_PROFIT_MARGIN.year)}</b></div></div></div>
+      <div><div class="hint" style="margin-bottom:6px">Aylık brüt kâr</div><div class="bars" role="img" aria-label="Aylık brüt kâr çubuk grafiği">` +
+      p.months.map((v, i) => { const x = v ?? 0, hh = Math.abs(x) / (pos + neg || 1) * 100;
+        return `<div class="col" title="${AY[i]}: ${fmt(x, c)}"><div class="zero" style="top:${z}%"></div><div class="b" style="background:${x < 0 ? 'var(--bad)' : 'var(--em)'};${x >= 0 ? `bottom:${100 - z}%` : `top:${z}%`};height:${hh}%"></div><span class="lbl">${AY[i].slice(0, 1)}</span></div>`; }).join('') +
+      `</div></div></div>`;
+    if (out.warnings.length) h += `<div class="warn"><b>Uyarılar</b><ul style="margin:4px 0 0;padding-left:20px">${out.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
+    const cell = (k, v) => UNIT[k] === 'p' ? pct(v) : UNIT[k] === 'd' ? (v == null ? '–' : new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(v)) : UNIT[k] === 'n' ? fmt(v) : fmt(v);
+    const row = (k, name, s, strong) => `<tr${strong ? ' style="font-weight:700"' : ''}><td>${esc(name)} <code style="font-size:11px;color:var(--mut)">${esc(k)}</code></td>${s.months.map((v) => `<td class="${(v ?? 0) < 0 ? 'neg' : ''}">${cell(k, v)}</td>`).join('')}<td class="${(s.year ?? 0) < 0 ? 'neg' : ''}"><b>${cell(k, s.year)}</b></td></tr>`;
+    h += `<h3 style="font-size:16px;margin:18px 0 6px">Aylık sonuç (${c === 'EUR' ? '€' : '₺'})</h3><div class="scroll"><table><thead><tr><th>Satır</th>${AY.map((a) => `<th>${a}</th>`).join('')}<th>Yıl</th></tr></thead><tbody>` +
+      ORDER.filter((k) => L[k]).map((k) => row(k, KEY_TR[k] ?? k, L[k], ['RES_TOTAL_REVENUE', 'RES_TOTAL_EXPENSES', 'RES_GROSS_PROFIT'].includes(k))).join('') +
+      out.expenses.map((e) => row(e.code, (e.category_candidate ? '⚑ ' : '') + e.category + (e.behavior === 'variable' ? ' (değişken)' : ''), e.amount)).join('') +
+      `</tbody></table></div>`;
+  }
+  h += jsonBlock('Gönderilen istek (JSON)', body) + jsonBlock('Ham cevap (JSON)', out, !ok);
+  $('res').innerHTML = h;
+  $('sendMsg').textContent = ok ? 'Gönderildi.' : 'Hata döndü, cevaba bak.';
+}
+
+renderForm();
+if (!body.hotel.name) { body = structuredClone(SAMPLE); renderForm(); }
+send();
+}
+</script>
+</body>
+</html>

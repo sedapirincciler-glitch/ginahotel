@@ -43,7 +43,8 @@ function cevir(tutar: Decimal, kaynak: ParaBirimi, hedef: ParaBirimi, kur: Decim
 
 const toplam = (xs: Decimal[]) => xs.reduce((a, b) => a.add(b), D0);
 const bol = (pay: Decimal, payda: Decimal): number | null => (payda.isZero() ? null : pay.div(payda).toNumber());
-const seri = (xs: Decimal[]): Seri => ({ aylar: xs.map((x) => x.toNumber()), yil: toplam(xs).toNumber() });
+const sayi = (x: Decimal) => x.toNumber() || 0; // -0 → 0
+const seri = (xs: Decimal[]): Seri => ({ aylar: xs.map(sayi), yil: sayi(toplam(xs)) });
 function oranSerisi(pay: Decimal[], payda: Decimal[]): Seri {
   return { aylar: pay.map((p, i) => bol(p, payda[i])), yil: bol(toplam(pay), toplam(payda)) };
 }

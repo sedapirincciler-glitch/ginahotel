@@ -70,7 +70,7 @@ const budgetInput = {
   },
 } as const;
 
-interface ApiInput {
+export interface ApiInput {
   hotel: { name: string; year: number; room_count: number; reporting_currency: 'EUR' | 'TRY'; adr_currency?: 'EUR' | 'TRY' };
   months: Array<{ open_days: number; closed_room_nights?: number; occupancy?: number; adr?: number; other_revenue?: number; fx_rate?: number | null }>;
   channels?: Array<{ name: string; share: number; commission: number }>;
@@ -92,10 +92,22 @@ export function toInternal(b: ApiInput): ButceGirdisi {
 
 const toSeries = (s: Seri) => ({ months: s.aylar, year: s.yil });
 
-export async function budgetRoutes(app: FastifyInstance) {
-  app.get('/v1/budget-keys', {
-    schema: { tags: ['budgets'], summary: 'Stable budget line and KPI keys' },
-  }, async () => ({
+/** Pure: same function runs in the server route and in the browser test console. */
+export function calculateBudget(body: ApiInput) {
+  const r = butceHesapla(toInternal(body));
+  return {
+    key_version: ANAHTAR_SURUMU,
+    currency: r.raporlama_pb,
+    lines: Object.fromEntries(Object.entries(r.satirlar).map(([k, s]) => [k, toSeries(s)])),
+    expenses: r.giderler.map((g) => ({
+      code: g.kod, category: g.kategori, behavior: g.davranis === 'sabit' ? 'fixed' : 'variable', category_candidate: g.kategori_adayi, amount: toSeries(g.tutar),
+    })),
+    warnings: r.uyarilar,
+  };
+}
+
+export function budgetKeys() {
+  return {
     version: ANAHTAR_SURUMU,
     keys: TUM_ANAHTARLAR.map((k) => ({
       key: k.anahtar,
@@ -105,7 +117,13 @@ export async function budgetRoutes(app: FastifyInstance) {
       aggregation: k.toplama === 'topla' ? { method: 'sum' } : { method: 'ratio', numerator: k.toplama.pay, denominator: k.toplama.payda },
       deprecated: k.kullanimdan_kalkti ?? false,
     })),
-  }));
+  };
+}
+
+export async function budgetRoutes(app: FastifyInstance) {
+  app.get('/v1/budget-keys', {
+    schema: { tags: ['budgets'], summary: 'Stable budget line and KPI keys' },
+  }, async () => budgetKeys());
 
   app.post<{ Body: ApiInput }>('/v1/budgets/calculate', {
     schema: {
@@ -131,16 +149,7 @@ export async function budgetRoutes(app: FastifyInstance) {
     },
   }, async (req, reply) => {
     try {
-      const r = butceHesapla(toInternal(req.body));
-      return {
-        key_version: ANAHTAR_SURUMU,
-        currency: r.raporlama_pb,
-        lines: Object.fromEntries(Object.entries(r.satirlar).map(([k, s]) => [k, toSeries(s)])),
-        expenses: r.giderler.map((g) => ({
-          code: g.kod, category: g.kategori, behavior: g.davranis === 'sabit' ? 'fixed' : 'variable', category_candidate: g.kategori_adayi, amount: toSeries(g.tutar),
-        })),
-        warnings: r.uyarilar,
-      };
+      return calculateBudget(req.body);
     } catch (e) {
       if (e instanceof ButceGirdiHatasi) return reply.code(422).send({ error: 'invalid_budget_input', message: e.message });
       throw e;
