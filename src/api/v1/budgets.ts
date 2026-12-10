@@ -18,7 +18,7 @@ const series = {
   properties: { months: { type: 'array', items: { type: ['number', 'null'] }, minItems: 12, maxItems: 12 }, year: { type: ['number', 'null'] } },
 } as const;
 
-const budgetInput = {
+export const budgetInputSchema = {
   type: 'object',
   required: ['hotel', 'months'],
   properties: {
@@ -129,7 +129,7 @@ export async function budgetRoutes(app: FastifyInstance) {
     schema: {
       tags: ['budgets'],
       summary: 'Calculate an annual budget (same rules as the budget Excel)',
-      body: budgetInput,
+      body: budgetInputSchema,
       response: {
         200: {
           type: 'object',

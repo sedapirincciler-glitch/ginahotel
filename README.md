@@ -8,13 +8,17 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 |---|---|---|
 | Bütçe hesap motoru | `src/moduller/butce/` | `ginahotel-butce` skill'inin Excel'iyle birebir aynı sonuç (testle doğrulanır) |
 | Anahtar listesi (v1) | `src/moduller/butce/anahtarlar.ts` | Tek kaynak. Anahtarlar İngilizce; R01–R03 ve G01–G12 Excel kodlarıyla aynı |
-| API v1 | `src/api/v1/budgets.ts` | `GET /v1/budget-keys`, `POST /v1/budgets/calculate`; dokümantasyon `/docs` |
+| API v1 · hesap | `src/api/v1/budgets.ts` | `GET /v1/budget-keys`, `POST /v1/budgets/calculate`; dokümantasyon `/docs` |
+| API v1 · kayıtlı bütçe | `src/api/v1/stored-budgets.ts` | Otel, bütçe oluşturma, taslak güncelleme, onay (kilit), revizyon (VER-01..04) |
+| Veritabanı | `db/migrations/001_butce.sql` | otel, butce, butce_versiyonu, butce_kalemi; RLS (`app.otel_ids`) |
+| Test konsolu | `tools/api-test/` | Cenk için; `node tools/api-test/build.mjs` ile üretilir |
 
 ## Çalıştırma
 
 ```bash
 npm install
-npm test          # motor + API testleri
+export DATABASE_URL=postgres://gina:gina@localhost/gina
+npm test          # motor + API + veritabanı testleri (geçici test veritabanı açar)
 npm run dev       # http://localhost:3000/docs
 ```
 
@@ -26,7 +30,7 @@ npm run dev       # http://localhost:3000/docs
 
 ## Sıradaki
 
-1. PostgreSQL şeması: otel, bütçe, versiyon, `butce_kalemi` (anahtarlarla), RLS.
-2. Bütçe kaydetme / versiyonlama / onaylama API'leri (VER-01..04).
+1. Kimlik ve roller (2FA, sahip/BY/FU); onayı yalnızca sahip verebilsin. O zamana kadar kayıtlı bütçe API'leri dışarı açılmaz.
+2. Uygulama veritabanına tablo sahibi olmayan bir rolle bağlansın (RLS'in gerçekten devreye girmesi için).
 3. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.
 4. Bütçe skill'ini anahtar listesiyle hizalama.

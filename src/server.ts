@@ -1,4 +1,7 @@
 import { buildApp } from './api/app.js';
+import { createDb, migrate } from './db.js';
 
-const app = await buildApp({ logger: true });
+const db = createDb();
+await migrate(db);
+const app = await buildApp({ logger: true, db });
 await app.listen({ port: Number(process.env.PORT ?? 3000), host: '0.0.0.0' });
