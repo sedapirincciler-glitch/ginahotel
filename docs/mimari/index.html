@@ -214,7 +214,7 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
 </g>
 <g class="ex" id="od"><rect x="1096" y="306" width="268" height="60" rx="6"/>
 <text class="bt" x="1230.0" y="326.5" text-anchor="middle" dominant-baseline="central">Ödeme</text>
-<text class="bs" id="od-s1" x="1230.0" y="345.5" text-anchor="middle" dominant-baseline="central">iyzico · 3D Secure, token</text>
+<text class="bs" id="od-s1" x="1230.0" y="345.5" text-anchor="middle" dominant-baseline="central">iyzico · link, depozito, iade</text>
 </g>
 <g class="ex" id="ef"><rect x="1096" y="377" width="268" height="60" rx="6"/>
 <text class="bt" x="1230.0" y="397.5" text-anchor="middle" dominant-baseline="central">e-Fatura, e-Arşiv</text>
@@ -276,7 +276,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <li>Rezervasyon kaynağı otel bazında seçilir: GinaHotel PMS ya da dış PMS. Gerçeğin sahibi tektir; iki sistem aynı anda yazmaz.</li>
 <li>Dış PMS’te misafir kişisel verisi bizde saklanmaz, gerektiğinde anlık çekilir. Bütçe ve KPI için yalnızca anonim özet tutulur (sınırı teyit edilecek).</li>
 <li>Kanal rezervasyonu hiç kaybolmaz; aynı olay iki kez gelirse tek kayıt kalır, eski sürüm yeniyi ezmez.</li>
-<li>Kart verisi platforma girmez; para otelin kendi üye işyeri hesabına gider.</li>
+<li>Kart verisi platforma girmez: misafir kartını yalnızca ödeme sağlayıcısının 3D Secure sayfasında girer, biz belirteç saklarız. Para otelin kendi üye işyeri hesabına gider; GinaHotel para tutmaz. Ödeme sonucu yalnızca imzası doğrulanmış bildirimle kabul edilir.</li>
 <li>HotelRunner ile hiçbir alanda entegrasyon yok.</li>
 </ol>
 <p style="color:var(--mut);font-size:14px;margin-top:16px">Kaynak: ADR-002, ADR-003, Sistem_Mimarisi.md · 10 Aralık 2026 · Taslak</p>
@@ -292,6 +292,9 @@ A:[["OTA rezervasyonu","OTA → kanal yöneticisi → webhook → adaptör (ente
 ["Bütçe ve P&L","Defter → gece geliri → KPI → kâr tahmini → rapor e-postası","Gece geliri, KPI","e","Tam"],
 ["Review manager","Yorum kaynakları → analiz → konaklama eşleşmesi → yanıt taslağı → sahip onayı","Yorum, analiz","e","Tam"],
 ["AI ajanlar","Sahip/misafir → orkestratör → modül API’leri (araç) → LLM; yazma işlemi onayla","Konuşma özeti","e","Tam"],
+["Misafirden tahsilat","Folyo → entegrasyon katmanı → ödeme adaptörü → iyzico (ödeme linki ya da 3D Secure sayfası) → imzalı bildirim → folyo kapanır","Tutar, ödeme belirteci; kart verisi yok","e","Tam"],
+["Depozito (provizyon)","Online check-in → iyzico provizyon (bloke) → çıkışta harcanan kadar kapama, kalanı serbest","Provizyon belirteci","e","Tam"],
+["POS, nakit, havale, OTA tahsilatı","Sağlayıcı yok: folyoya elle kayıt. OTA tahsil ettiyse misafirden istenmez; sanal kart ilk sürümde POS'tan çekilir","Tahsilat kaydı","e","Tam"],
 ["Fatura","Folyo kapanışı → iş kuyruğu → e-Fatura entegratörü","Fatura numarası, durum","e","Tam"]],
 B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış PMS → adaptör (sorgu/webhook) → özet","Yalnızca anonim özet","s","Dağıtım onlarda"],
 ["Müsaitlik ve fiyat","Biz göndermeyiz. Gelir yönetimi önerisi, dış PMS fiyat yazmaya izin verirse onun üzerinden","—","x","Şartlı"],
@@ -300,6 +303,9 @@ B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış 
 ["Bütçe ve P&L","Dış PMS → gece bazlı gelir ve oda gecesi özeti → KPI → kâr tahmini","Gece geliri özeti","s","Çalışır"],
 ["Review manager","Yorum kaynakları → analiz; konaklama eşleşmesi için dış PMS’e anlık sorgu","Yorum, analiz","s","Çalışır"],
 ["AI ajanlar","Misafir verisi araç çağrısında dış PMS’ten anlık çekilir, saklanmaz","Konuşma özeti","s","Çalışır"],
+["Misafirden tahsilat","Ödeme linki bizden gönderilebilir (iyzico); sonuç dış PMS folyosuna yazılır, PMS izin vermiyorsa otelci elle işler","Ödeme belirteci","x","Şartlı"],
+["Depozito (provizyon)","Self check-in ile çalışır; kapama tutarı dış PMS folyosundan okunur (destekliyorsa)","Provizyon belirteci","x","Şartlı"],
+["POS, nakit, havale, OTA tahsilatı","Dış PMS'te yönetilir; bize gelmez","—","x","Onlarda"],
 ["Fatura","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"]]};
 const NOTE={A:"<b>GinaHotel PMS ile:</b> rezervasyon defteri bizde. OTA rezervasyonları kanal yöneticisinden entegrasyon katmanındaki adaptör üzerinden defterimize gelir. Müsaitlik ve fiyat bizden adaptöre, oradan kanal yöneticilerine, onlardan da OTA’lara gider; OTA’larla doğrudan konuşmayız.",
 B:"<b>Dış PMS ile:</b> gerçeğin sahibi otelin PMS’i. Kanal yöneticisi ona bağlı; OTA’lara giden yol onların. Biz dış PMS’ten adaptörle yalnızca anonim özet alırız; misafir verisi gerektiğinde anlık okunur, saklanmaz. PMS çekirdeği bu otelde kapalıdır."};

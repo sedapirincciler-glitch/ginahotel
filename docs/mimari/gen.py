@@ -69,7 +69,7 @@ label(40,770,'Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt d
 # externals
 o.append('<rect class="bd ext" x="1080" y="128" width="300" height="760" rx="10"/>')
 label(1096,150,'Dış sistemler (yalnızca adaptörlerle)','zt')
-ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · 3D Secure, token'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS, TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kilit ve kimlik','Seam, Sumsub'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
+ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS, TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kilit ve kimlik','Seam, Sumsub'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
 for i,(id,t,s) in enumerate(ex):
     box(1096,164+i*71,268,60,'ex',t,s,id=id)
 # bus -> externals
