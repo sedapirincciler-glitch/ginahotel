@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GinaHotel yazılım mimarisi</title>
-<meta name="claude:search" content="Bir otel yazılım platformunun yazılım mimarisi diyagramı. İstemciler, API katmanı, modüler monolit içindeki alan modülleri, service bus, veri depoları ve dış sistemler katman katman gösterilir; kendi PMS ve dış PMS senaryoları arasında geçiş yapılabilir. Beyaz zeminli, yeşil modüller, siyah olay katmanı ve pembe veri depolarıyla teknik bir mimari çizimi; C4 konteyner diyagramına benzer.">
+<meta name="claude:search" content="Bir otel yazılım platformunun yazılım mimarisi diyagramı. İstemciler, API katmanı, modüler monolit içindeki alan modülleri, entegrasyon katmanı, veri depoları ve dış sistemler katman katman gösterilir; kendi PMS ve dış PMS senaryoları arasında geçiş yapılabilir. Beyaz zeminli, yeşil modüller, siyah entegrasyon katmanı ve pembe veri depolarıyla teknik bir mimari çizimi; C4 konteyner diyagramına benzer.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: bir mühendislik ekibinin mimari belgesi — sakin, kesin
    IDEA: ilaç kutusu etiketi gibi bloklara bölünmüş teknik çizim
    PICTURE: tam genişlikte katmanlı mimari diyagram, iki senaryo düğmesi
-   COLOUR and TYPE: beyaz, zümrüt #00a86b modüller, siyah olay katmanı, pembe #ffd6e0 veri; Schibsted Grotesk
+   COLOUR and TYPE: beyaz, zümrüt #00a86b modüller, siyah entegrasyon katmanı, pembe #ffd6e0 veri; Schibsted Grotesk
    LAYOUT: başlık, senaryo düğmeleri, diyagram, akışlar tablosu, kararlar */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#e8f3ee);--mut:light-dark(#4f5a54,#9db3a8);--em:#00a86b;--emf:light-dark(#e3f5ec,#0c3324);--pk:light-dark(#ffd6e0,#3a1c25);--pks:light-dark(#c9798d,#b56a7e);--cl:light-dark(#f2f4f3,#0d241b);--ln:light-dark(#d7dfdb,#21402f);--bus:light-dark(#0b0b0b,#e8f3ee);--busi:light-dark(#fff,#04140d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -22,7 +22,7 @@ h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:800;margin:0;text
 h2{font-size:22px;font-weight:800;margin:0 0 12px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <style>
@@ -37,7 +37,7 @@ h2{font-size:22px;font-weight:800;margin:0 0 12px}
 <header class="band" style="padding-bottom:0">
  <div class="top">
   <div><h1>GinaHotel yazılım mimarisi</h1>
-  <p>İstemciden veritabanına ve dış sistemlere kadar veri nereden nereye akıyor, nerede duruyor. Tüm dış bağlantılar tek bir service bus üzerinden geçiyor; modüller sağlayıcı tanımıyor.</p></div>
+  <p>İstemciden veritabanına ve dış sistemlere kadar veri nereden nereye akıyor, nerede duruyor. Modüller birbirine olay yolu ile, dış sistemlere entegrasyon katmanındaki adaptörlerle bağlanıyor; hiçbir modül sağlayıcı tanımıyor.</p></div>
   <div class="sw" role="group" aria-label="Senaryo"><button type="button" data-m="A" aria-pressed="true">GinaHotel PMS ile</button><button type="button" data-m="B" aria-pressed="false">Dış PMS ile</button></div>
  </div>
  <p class="note" id="mn"></p>

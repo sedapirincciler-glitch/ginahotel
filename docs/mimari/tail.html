@@ -1,5 +1,5 @@
 </div>
-<div class="leg"><span><i style="background:var(--cl);border:1px solid var(--ln)"></i>İstemci</span><span><i style="background:var(--emf);border:1px solid var(--em)"></i>Alan modülü</span><span><i style="background:var(--bus)"></i>Service bus</span><span><i style="background:var(--pk);border:1px solid var(--pks)"></i>Veri deposu</span><span><i style="border:1px solid var(--ink)"></i>Dış sistem</span><span>— senkron çağrı · ⋯ SQL · bus ↔ dış sistemler: HTTPS ve imzalı webhook</span></div>
+<div class="leg"><span><i style="background:var(--cl);border:1px solid var(--ln)"></i>İstemci</span><span><i style="background:var(--emf);border:1px solid var(--em)"></i>Alan modülü</span><span><i style="background:var(--bus)"></i>Entegrasyon katmanı ve olay yolu</span><span><i style="background:var(--pk);border:1px solid var(--pks)"></i>Veri deposu</span><span><i style="border:1px solid var(--ink)"></i>Dış sistem</span><span>— senkron çağrı · ⋯ SQL · entegrasyon katmanı ↔ dış sistemler: HTTPS ve imzalı webhook</span></div>
 </section>
 
 <style>
@@ -19,7 +19,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <section class="band" aria-labelledby="kk" style="padding-top:0">
 <h2 id="kk">Mimari kurallar</h2>
 <ol style="margin:0;padding-left:22px;max-width:100ch">
-<li>Dış dünyaya her çağrı service bus’tan geçer: tekil anahtar, hata sınıfına göre yeniden deneme, çağrı kaydı. Modül sağlayıcı adı bilmez.</li>
+<li>Dış dünyaya her çağrı entegrasyon katmanındaki bir adaptörden geçer: tekil anahtar, hata sınıfına göre yeniden deneme, çağrı kaydı. Modül sağlayıcı adı bilmez. Modüller birbirini doğrudan çağırmaz, olay yolu üzerinden haberleşir.</li>
 <li>Rezervasyon kaynağı otel bazında seçilir: GinaHotel PMS ya da dış PMS. Gerçeğin sahibi tektir; iki sistem aynı anda yazmaz.</li>
 <li>Dış PMS’te misafir kişisel verisi bizde saklanmaz, gerektiğinde anlık çekilir. Bütçe ve KPI için yalnızca anonim özet tutulur (sınırı teyit edilecek).</li>
 <li>Kanal rezervasyonu hiç kaybolmaz; aynı olay iki kez gelirse tek kayıt kalır, eski sürüm yeniyi ezmez.</li>
@@ -32,8 +32,8 @@ td:first-child{font-weight:600;white-space:nowrap}
 <script>
 {
 const F={
-A:[["OTA rezervasyonu","Kanal yöneticisi → webhook → gelen kutusu → PMS defteri → olay → KPI, bütçe, self servis, AI","Tam rezervasyon, misafir (şifreli)","e","Tam"],
-["Müsaitlik ve fiyat","PMS / gelir yönetimi → iş kuyruğu → tüm kanal yöneticileri","Kirli gün kaydı","e","Tam"],
+A:[["OTA rezervasyonu","OTA → kanal yöneticisi → webhook → adaptör (entegrasyon katmanı) → PMS defteri → olay yolu → KPI, bütçe, self servis, AI","Tam rezervasyon, misafir (şifreli)","e","Tam"],
+["Müsaitlik ve fiyat","PMS / gelir yönetimi → entegrasyon katmanı (iş kuyruğu) → her kanal yöneticisinin adaptörü → kanal yöneticisi → OTA’lar","Kirli gün kaydı","e","Tam"],
 ["Self rezervasyon","Misafir web → API → 15 dk tutma → iyzico (3D Secure) → onay → defter → tüm kanallar","Rezervasyon, ödeme belirteci","e","Tam"],
 ["Self check-in","Olay → mesaj (link) → kimlik doğrulama → kapı kodu → ilk açılış → KBS","Sonuç ve süre; görüntü yok","e","Tam"],
 ["Bütçe ve P&L","Defter → gece geliri → KPI → kâr tahmini → rapor e-postası","Gece geliri, KPI","e","Tam"],
@@ -48,8 +48,8 @@ B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış 
 ["Review manager","Yorum kaynakları → analiz; konaklama eşleşmesi için dış PMS’e anlık sorgu","Yorum, analiz","s","Çalışır"],
 ["AI ajanlar","Misafir verisi araç çağrısında dış PMS’ten anlık çekilir, saklanmaz","Konuşma özeti","s","Çalışır"],
 ["Fatura","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"]]};
-const NOTE={A:"<b>GinaHotel PMS ile:</b> rezervasyon defteri bizde. OTA rezervasyonları kanal yöneticisinden bus üzerinden defterimize, müsaitlik ve fiyat bizden tüm kanallara gider.",
-B:"<b>Dış PMS ile:</b> gerçeğin sahibi otelin PMS’i. Kanal yöneticisi ona bağlı. Biz dış PMS’ten adaptörle yalnızca anonim özet alırız; misafir verisi gerektiğinde anlık okunur, saklanmaz. PMS çekirdeği bu otelde kapalıdır."};
+const NOTE={A:"<b>GinaHotel PMS ile:</b> rezervasyon defteri bizde. OTA rezervasyonları kanal yöneticisinden entegrasyon katmanındaki adaptör üzerinden defterimize gelir. Müsaitlik ve fiyat bizden adaptöre, oradan kanal yöneticilerine, onlardan da OTA’lara gider; OTA’larla doğrudan konuşmayız.",
+B:"<b>Dış PMS ile:</b> gerçeğin sahibi otelin PMS’i. Kanal yöneticisi ona bağlı; OTA’lara giden yol onların. Biz dış PMS’ten adaptörle yalnızca anonim özet alırız; misafir verisi gerektiğinde anlık okunur, saklanmaz. PMS çekirdeği bu otelde kapalıdır."};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function set(m){
  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
@@ -63,7 +63,7 @@ function set(m){
  const s1=document.getElementById('op-s1'),s2=document.getElementById('op-s2');
  s1.textContent=B?'Yalnızca anonim özet':'PMS defteri, folyo';
  s2.textContent=B?'Misafir verisi tutulmaz':'Misafir (alan şifreli)';
- const c1=document.getElementById('cm-s1'); c1.textContent=B?'Dış PMS’e bağlı':'Channex, SiteMinder → OTA';
+ const c1=document.getElementById('cm-s1'); c1.textContent=B?'Dış PMS’e bağlı':'Channex, SiteMinder → OTA’lar';
  document.getElementById('thm').textContent=B?'Dış PMS ile':'GinaHotel PMS ile';
  document.getElementById('tb').innerHTML=F[m].map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><span class="tg ${r[3]}">${esc(r[4])}</span></td></tr>`).join('');
  try{localStorage.setItem('gina-mimari-mod',m)}catch(e){}

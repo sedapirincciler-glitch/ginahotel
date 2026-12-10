@@ -30,7 +30,14 @@ Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. 
 | 16 | **Kendi açık API'miz + giden webhook** | Dış geliştiriciler, fizibilite `model.json` API'si, otelin diğer sistemleri | → | — | 2 | ⬜ | Otel izniyle |
 | 17 | **Şablon tabloları** (Cenk) | Bütçe/fizibilite kuralları → `model.json` | ← | Claude Sheets / Google Sheets | — | (skill ile) | Yok |
 
-## 2. Karar: tek bir entegrasyon katmanı
+## 2. Karar: tek bir entegrasyon katmanı + iç olay yolu
+
+**Adlandırma (10 Aralık):** Bu yapıya "service bus" denmez. Service bus ayrı çalışan bir ara katman ürünü (Azure Service Bus, RabbitMQ, kurumsal ESB) anlamına gelir; bizde öyle bir sistem yoktur. Doğru adlar:
+- **Entegrasyon katmanı (integration hub):** dış sistemlerle konuşan adaptörler, bağlantılar, gelen kutusu, iş kuyruğu.
+- **Olay yolu (event bus, outbox):** modüllerin birbirini doğrudan çağırmadan haberleştiği, aynı veritabanındaki olay kuyruğu.
+
+**Veri yolu kuralı:** Biz hiçbir zaman OTA'larla doğrudan konuşmayız. Müsaitlik ve fiyat: PMS → entegrasyon katmanı (iş kuyruğu) → kanal yöneticisi adaptörü → kanal yöneticisi → OTA'lar. Rezervasyon ters yönde aynı yoldan gelir.
+
 
 Her dış hizmet aynı altyapıyı kullanır; alanlar (ödeme, KBS, mesaj …) yalnızca kendi **sözleşmesini** (arayüz) tanımlar. Kanal yöneticisi katmanı (ADR-002) bu katmanın ilk alanıdır.
 

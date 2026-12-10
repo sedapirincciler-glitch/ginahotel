@@ -29,7 +29,7 @@ def cyl(x,y,w,h,t,s,s2=None,id=None):
         o.append(f'<text class="{"bt" if i==0 else "bs"}"{sid} x="{x+w/2}" y="{base+(i-(len(ls)-1)/2)*19}" text-anchor="middle" dominant-baseline="central">{E(l)}</text>')
     o.append('</g>')
 
-o.append(f'<svg viewBox="0 0 {W} {H}" role="img" aria-labelledby="dt dd"><title id="dt">GinaHotel yazılım mimarisi</title><desc id="dd">İstemciler API katmanına, API katmanı modüler monolit içindeki alan modüllerine bağlanır. Modüller service bus üzerinden olay alışverişi yapar ve dış sistemlere adaptörlerle bağlanır. Veri PostgreSQL üzerinde, Türkiye’de durur.</desc>')
+o.append(f'<svg viewBox="0 0 {W} {H}" role="img" aria-labelledby="dt dd"><title id="dt">GinaHotel yazılım mimarisi</title><desc id="dd">İstemciler API katmanına, API katmanı modüler monolit içindeki alan modüllerine bağlanır. Modüller olay yolu üzerinden haberleşir ve dış sistemlere entegrasyon katmanındaki adaptörlerle bağlanır ve dış sistemlere adaptörlerle bağlanır. Veri PostgreSQL üzerinde, Türkiye’de durur.</desc>')
 o.append('<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L9 5L1 9z" fill="var(--ink)"/></marker></defs>')
 
 # clients
@@ -52,8 +52,8 @@ for i,(id,t,s,s2) in enumerate(mods):
     box(x,y,228,72,'md',t,s,s2,id=id)
 # bus
 for x in (164,408,652,896): line(x,436,x,466)
-box(36,470,988,40,'bus','Service bus · entegrasyon ve olay katmanı')
-chips=['Domain olayları (outbox)','Gelen kutusu (webhook)','İş kuyruğu, yeniden deneme','Adaptör kayıt defteri','Şifreli bağlantı, sağlık']
+box(36,470,988,40,'bus','Entegrasyon katmanı (integration hub) ve olay yolu')
+chips=['Olay yolu (outbox)','Gelen kutusu (webhook)','İş kuyruğu, yeniden deneme','Adaptörler, kayıt defteri','Şifreli bağlantı, sağlık']
 o.append('<rect class="busb" x="36" y="510" width="988" height="54" rx="0"/>')
 for i,t in enumerate(chips):
     x=46+i*196; box(x,518,186,38,'chip',t)
@@ -69,7 +69,7 @@ label(40,770,'Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt d
 # externals
 o.append('<rect class="bd ext" x="1080" y="128" width="300" height="760" rx="10"/>')
 label(1096,150,'Dış sistemler (yalnızca adaptörlerle)','zt')
-ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · 3D Secure, token'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS, TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kilit ve kimlik','Seam, Sumsub'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
+ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · 3D Secure, token'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS, TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kilit ve kimlik','Seam, Sumsub'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
 for i,(id,t,s) in enumerate(ex):
     box(1096,164+i*71,268,60,'ex',t,s,id=id)
 # bus -> externals
