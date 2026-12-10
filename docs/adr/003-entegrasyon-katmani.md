@@ -8,17 +8,18 @@
 
 ## 1. Entegrasyon envanteri
 
-Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. Durum: ✅ çekirdek var · 🟡 sözleşme yazıldı, adaptör yok · ⬜ henüz yok.
+Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. Durum: ✅ çekirdek var · 🟡 sözleşme (arayüz) yazıldı, adaptör yok · ⬜ henüz yok. *(11 Aralık: durumlar koda göre düzeltildi.)*
 
 | # | Alan | Ne için | Yön | Aday sağlayıcı | Faz | Durum | Kişisel veri / yurt dışı |
 |---|---|---|---|---|---|---|---|
+| 0 | **Dış PMS** | GinaHotel PMS kullanmayan otel: rezervasyon özeti, anlık misafir sorgusu, isteğe bağlı yazma | ↔ | Elektraweb, Opera, Sedna, Mews (HotelRunner **yok**) | Modüler | 🟡 `sozlesmeler/pms.ts` | Kişisel veri saklanmaz (teyit edilecek) |
 | 1 | **Kanal yöneticisi** | OTA dağıtımı: müsaitlik, fiyat, kısıt → ; rezervasyon ← | ↔ | Channex, SiteMinder, pilotların kullandıkları (HotelRunner **yok**) | PMS | ✅ ADR-002 | Misafir adı, iletişim · yurt dışı |
-| 2 | **Ödeme** | Self rezervasyonda provizyon/tahsilat, ödeme linki, depozito, iade | ↔ | iyzico (sonra PayTR) | PMS | 🟡 | Kart verisi bizde **yok** (token) |
-| 3 | **e-Fatura / e-Arşiv** | Her tahsilatın faturası | → | Entegratör seçilecek | PMS | 🟡 | Misafir adı, VKN/TCKN · Türkiye |
-| 4 | **KBS** | Misafir giriş/çıkış bildirimi (yasal) | → | Bulut KBS, Kimlik Bildirim Sistemi | PMS | 🟡 | Kimlik no, uyruk · Türkiye |
-| 5 | **TGA günlük istatistik** | Gecelik konaklama istatistiği (16 Haz 2026'dan beri zorunlu) | → | TGA servisi (yol teyit edilecek) | PMS | ⬜ | Toplu sayılar |
-| 6 | **Mesajlaşma** | Rezervasyon onayı, ödeme linki, check-in linki, kapı kodu, otelciye kritik uyarı | → (teslim durumu ←) | WhatsApp: Twilio/Meta · SMS: Netgsm · e-posta: işlemsel servis | 1 (e-posta), 3 | 🟡 | Telefon, e-posta · yurt dışı (Twilio) |
-| 7 | **Kur** | EUR/TRY bütçe ve raporlama (NFR-05) | ← | TCMB | 1 | 🟡 | Yok |
+| 2 | **Ödeme** | Self rezervasyonda provizyon/tahsilat, ödeme linki, depozito, iade | ↔ | iyzico (sonra PayTR) | PMS | 🟡 `sozlesmeler/odeme.ts` | Kart verisi bizde **yok** (token) |
+| 3 | **e-Fatura / e-Arşiv** | Her tahsilatın faturası | → | Entegratör seçilecek | PMS | ⬜ | Misafir adı, VKN/TCKN · Türkiye |
+| 4 | **KBS** | Misafir giriş/çıkış bildirimi (yasal); resepsiyon check-in'i ve self check-in | → | Bulut KBS, Kimlik Bildirim Sistemi | PMS | 🟡 `sozlesmeler/yasal.ts` | Kimlik no, uyruk · Türkiye |
+| 5 | **TGA günlük istatistik** | Gecelik konaklama istatistiği (16 Haz 2026'dan beri zorunlu) | → | TGA servisi (yol teyit edilecek) | PMS | 🟡 `sozlesmeler/yasal.ts` (alanlar yer tutucu) | Toplu sayılar |
+| 6 | **Mesajlaşma** | Rezervasyon onayı, ödeme linki, check-in linki, kapı kodu, otelciye kritik uyarı | → (teslim durumu ←) | WhatsApp: Twilio/Meta · SMS: Netgsm · e-posta: işlemsel servis | 1 (e-posta), 3 | ⬜ | Telefon, e-posta · yurt dışı (Twilio) |
+| 7 | **Kur** | EUR/TRY bütçe ve raporlama (NFR-05) | ← | TCMB | 1 | ⬜ | Yok |
 | 8 | **Muhasebe** | Gerçekleşen giderler (bugün Excel) | ← | Logo, Mikro, Paraşüt vb. (pilotlara göre) | 1–2 | ⬜ | Tedarikçi bilgisi |
 | 9 | **Kimlik doğrulama** | Resepsiyonsuz check-in: belge + selfie | ↔ | Sumsub (yedek Regula, Türkiye'de) | 3 | ⬜ | Biyometri · özel nitelikli, yurt dışı |
 | 10 | **Akıllı kilit / anahtar kutusu** | Kapı kodu, açılış olayı | ↔ | Seam (TTLock, Nuki, KeyNest, igloohome) | 3 | ⬜ | Kod (şifreli) · yurt dışı |

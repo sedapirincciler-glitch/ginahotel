@@ -45,7 +45,7 @@ label(36,226,'GinaHotel platformu · modüler monolit (web + worker, tek imaj)',
 # module group
 o.append('<rect class="grp" x="36" y="238" width="988" height="196" rx="8"/>')
 label(50,258,'Alan modülleri · her modül kendi tablolarının sahibi, birbirini olaylarla tetikler','zs')
-mods=[('pms','PMS çekirdeği','Oda, fiyat, rezervasyon defteri','Folyo, housekeeping'),('rm','Self rezervasyon','Teklif, 15 dk tutma','Fazla satış kilidi'),('ss','Self servis','Online check-in, kimlik','Kapı kodu, KBS'),('bt','Bütçe ve P&L','Bütçe, gerçekleşen','Ay ve yıl sonu kâr tahmini'),
+mods=[('pms','PMS çekirdeği','Oda, fiyat, rezervasyon defteri','Folyo, housekeeping, KBS'),('rm','Self rezervasyon','Teklif, 15 dk tutma','Fazla satış kilidi'),('ss','Self servis','Online check-in, kimlik','Kapı kodu, KBS'),('bt','Bütçe ve P&L','Bütçe, gerçekleşen','Ay ve yıl sonu kâr tahmini'),
       ('kpi','KPI ve raporlama','Doluluk, ADR, RevPAR','Günlük, haftalık, aylık'),('gy','Gelir yönetimi','Fiyat önerisi','Sahip onayıyla yayın'),('rv','Review manager','Yorum toplama, analiz','Yanıt taslağı'),('ai','AI ajan orkestratörü','Sahip, misafir, gelir ajanları','Araç çağrıları, onay')]
 for i,(id,t,s,s2) in enumerate(mods):
     r,c=divmod(i,4); x=50+c*244; y=270+r*82
@@ -69,9 +69,9 @@ label(40,770,'Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt d
 # externals
 o.append('<rect class="bd ext" x="1080" y="128" width="300" height="760" rx="10"/>')
 label(1096,150,'Dış sistemler (yalnızca adaptörlerle)','zt')
-ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS, TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kilit ve kimlik','Seam, Sumsub'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
+ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Entegratör (seçilecek)'),('ya','Yasal bildirim','KBS (entegratör), TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kapı kilidi, anahtar kutusu','Seam · TTLock, Nuki, KeyNest'),('kd','Kimlik doğrulama, tarayıcı','Sumsub · resepsiyon tarayıcısı'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
 for i,(id,t,s) in enumerate(ex):
-    box(1096,164+i*71,268,60,'ex',t,s,id=id)
+    box(1096,164+i*66,268,56,'ex',t,s,id=id)
 # bus -> externals
 o.append('<path class="ln thick" d="M1026 490 L1078 490" marker-start="url(#ah)" marker-end="url(#ah)"/>')
 # channel->extpms in mode B

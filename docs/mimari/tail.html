@@ -24,6 +24,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <li>Dış PMS’te misafir kişisel verisi bizde saklanmaz, gerektiğinde anlık çekilir. Bütçe ve KPI için yalnızca anonim özet tutulur (sınırı teyit edilecek).</li>
 <li>Kanal rezervasyonu hiç kaybolmaz; aynı olay iki kez gelirse tek kayıt kalır, eski sürüm yeniyi ezmez.</li>
 <li>Kart verisi platforma girmez: misafir kartını yalnızca ödeme sağlayıcısının 3D Secure sayfasında girer, biz belirteç saklarız. Para otelin kendi üye işyeri hesabına gider; GinaHotel para tutmaz. Ödeme sonucu yalnızca imzası doğrulanmış bildirimle kabul edilir.</li>
+<li>Yasal bildirimler (KBS, TGA) iş kuyruğundan, tekil anahtarla gider: aynı misafir ya da aynı gün iki kez bildirilmez. Dış PMS kullanan otelde bildirimi kimin yapacağı otel ayarıyla belirlenir.</li>
 <li>HotelRunner ile hiçbir alanda entegrasyon yok.</li>
 </ol>
 <p style="color:var(--mut);font-size:14px;margin-top:16px">Kaynak: ADR-002, ADR-003, Sistem_Mimarisi.md · 10 Aralık 2026 · Taslak</p>
@@ -42,7 +43,11 @@ A:[["OTA rezervasyonu","OTA → kanal yöneticisi → webhook → adaptör (ente
 ["Misafirden tahsilat","Folyo → entegrasyon katmanı → ödeme adaptörü → iyzico (ödeme linki ya da 3D Secure sayfası) → imzalı bildirim → folyo kapanır","Tutar, ödeme belirteci; kart verisi yok","e","Tam"],
 ["Depozito (provizyon)","Online check-in → iyzico provizyon (bloke) → çıkışta harcanan kadar kapama, kalanı serbest","Provizyon belirteci","e","Tam"],
 ["POS, nakit, havale, OTA tahsilatı","Sağlayıcı yok: folyoya elle kayıt. OTA tahsil ettiyse misafirden istenmez; sanal kart ilk sürümde POS'tan çekilir","Tahsilat kaydı","e","Tam"],
-["Fatura","Folyo kapanışı → iş kuyruğu → e-Fatura entegratörü","Fatura numarası, durum","e","Tam"]],
+["Fatura","Folyo kapanışı → iş kuyruğu → e-Fatura entegratörü","Fatura numarası, durum","e","Tam"],
+["KBS bildirimi","Resepsiyonda check-in ya da self check-in'de ilk kapı açılışı → iş kuyruğu → KBS adaptörü → entegratör → Emniyet / Jandarma. Her misafir ayrı; çıkışta çıkış bildirimi; hata olursa acil uyarı ve elle bildirim","Bildirim durumu ve saati; kimlik no şifreli (saklama süresi hukukçu)","e","Tam"],
+["Kapı kodu, anahtar kutusu","Kimlik onayı → kod üret → iş kuyruğu → kilit adaptörü (Seam) → kilit/kutu bulutu → cihaz. İlk açılış olayı webhook ile döner ve KBS'yi tetikler; kilit çevrimdışıysa yedek kod","Kod şifreli, açılış olayları; misafir adı kilide gitmez","e","Tam"],
+["Kimlik tarayıcı (resepsiyon)","Belge tarayıcı → yerel köprü ya da cihaz API'si → misafir kaydı alanları dolar → KBS. Self check-in'de aynı işi misafirin telefonu yapar (Sumsub)","Okunan alanlar şifreli; görüntü saklanmaz","x","Cihaz seçilecek"],
+["TGA günlük istatistik","Gece batch'i → defterden günlük toplu sayılar (dolu oda, giriş, misafir gecesi, uyruk) → iş kuyruğu → TGA adaptörü","Toplu sayılar, gönderim durumu","x","Gönderim yolu teyit edilecek"]],
 B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış PMS → adaptör (sorgu/webhook) → özet","Yalnızca anonim özet","s","Dağıtım onlarda"],
 ["Müsaitlik ve fiyat","Biz göndermeyiz. Gelir yönetimi önerisi, dış PMS fiyat yazmaya izin verirse onun üzerinden","—","x","Şartlı"],
 ["Self rezervasyon","Yalnızca dış PMS rezervasyon yazmayı destekliyorsa: tutma → ödeme → dış PMS’e yaz","Ödeme belirteci","x","Şartlı"],
@@ -53,7 +58,11 @@ B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış 
 ["Misafirden tahsilat","Ödeme linki bizden gönderilebilir (iyzico); sonuç dış PMS folyosuna yazılır, PMS izin vermiyorsa otelci elle işler","Ödeme belirteci","x","Şartlı"],
 ["Depozito (provizyon)","Self check-in ile çalışır; kapama tutarı dış PMS folyosundan okunur (destekliyorsa)","Provizyon belirteci","x","Şartlı"],
 ["POS, nakit, havale, OTA tahsilatı","Dış PMS'te yönetilir; bize gelmez","—","x","Onlarda"],
-["Fatura","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"]]};
+["Fatura","Faturayı dış PMS keser; biz kesmeyiz","—","x","Onlarda"],
+["KBS bildirimi","Resepsiyon check-in'ini dış PMS bildirir. Self check-in'de: dış PMS KBS yapıyorsa biz bildirmeyiz (çift bildirim olmasın), yapmıyorsa biz bildiririz","Bildirim durumu","x","Otel ayarına göre"],
+["Kapı kodu, anahtar kutusu","Çalışır: rezervasyon dış PMS'ten okunur, kod bizde üretilir, kilit bizim adaptörle. Otelin kilit sistemi dış PMS'e bağlıysa kodu o üretir","Kod şifreli","s","Çalışır, şartlı"],
+["Kimlik tarayıcı (resepsiyon)","Resepsiyon dış PMS'te; tarayıcı onun sistemine bağlı. Self check-in'deki kimlik doğrulama bizde çalışır","—","x","Onlarda"],
+["TGA günlük istatistik","Dış PMS gönderir; biz göndermeyiz","—","x","Onlarda"]]};
 const NOTE={A:"<b>GinaHotel PMS ile:</b> rezervasyon defteri bizde. OTA rezervasyonları kanal yöneticisinden entegrasyon katmanındaki adaptör üzerinden defterimize gelir. Müsaitlik ve fiyat bizden adaptöre, oradan kanal yöneticilerine, onlardan da OTA’lara gider; OTA’larla doğrudan konuşmayız.",
 B:"<b>Dış PMS ile:</b> gerçeğin sahibi otelin PMS’i. Kanal yöneticisi ona bağlı; OTA’lara giden yol onların. Biz dış PMS’ten adaptörle yalnızca anonim özet alırız; misafir verisi gerektiğinde anlık okunur, saklanmaz. PMS çekirdeği bu otelde kapalıdır."};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
