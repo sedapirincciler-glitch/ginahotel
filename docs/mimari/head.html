@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GinaHotel yazılım mimarisi</title>
+<meta name="claude:search" content="Bir otel yazılım platformunun yazılım mimarisi diyagramı. İstemciler, API katmanı, modüler monolit içindeki alan modülleri, service bus, veri depoları ve dış sistemler katman katman gösterilir; kendi PMS ve dış PMS senaryoları arasında geçiş yapılabilir. Beyaz zeminli, yeşil modüller, siyah olay katmanı ve pembe veri depolarıyla teknik bir mimari çizimi; C4 konteyner diyagramına benzer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: bir mühendislik ekibinin mimari belgesi — sakin, kesin
+   IDEA: ilaç kutusu etiketi gibi bloklara bölünmüş teknik çizim
+   PICTURE: tam genişlikte katmanlı mimari diyagram, iki senaryo düğmesi
+   COLOUR and TYPE: beyaz, zümrüt #00a86b modüller, siyah olay katmanı, pembe #ffd6e0 veri; Schibsted Grotesk
+   LAYOUT: başlık, senaryo düğmeleri, diyagram, akışlar tablosu, kararlar */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#0b0b0b,#e8f3ee);--mut:light-dark(#4f5a54,#9db3a8);--em:#00a86b;--emf:light-dark(#e3f5ec,#0c3324);--pk:light-dark(#ffd6e0,#3a1c25);--pks:light-dark(#c9798d,#b56a7e);--cl:light-dark(#f2f4f3,#0d241b);--ln:light-dark(#d7dfdb,#21402f);--bus:light-dark(#0b0b0b,#e8f3ee);--busi:light-dark(#fff,#04140d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,3.5vw,48px) max(4vw,16px)}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:800;margin:0;text-wrap:balance}
+h2{font-size:22px;font-weight:800;margin:0 0 12px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px;border-bottom:4px solid var(--em);padding-bottom:22px}
+.top p{margin:8px 0 0;color:var(--mut);max-width:72ch}
+.sw{display:inline-flex;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.sw button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.sw button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sw button:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.note{margin:16px 0 0;padding:12px 16px;background:var(--pk);border-radius:6px;max-width:100ch}
+</style>
+<header class="band" style="padding-bottom:0">
+ <div class="top">
+  <div><h1>GinaHotel yazılım mimarisi</h1>
+  <p>İstemciden veritabanına ve dış sistemlere kadar veri nereden nereye akıyor, nerede duruyor. Tüm dış bağlantılar tek bir service bus üzerinden geçiyor; modüller sağlayıcı tanımıyor.</p></div>
+  <div class="sw" role="group" aria-label="Senaryo"><button type="button" data-m="A" aria-pressed="true">GinaHotel PMS ile</button><button type="button" data-m="B" aria-pressed="false">Dış PMS ile</button></div>
+ </div>
+ <p class="note" id="mn"></p>
+</header>
+<style>
+.fig{padding:20px max(4vw,16px) 8px}
+.fig svg{display:block;width:100%;min-width:1080px;height:auto}
+svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif}
+.bt{font-size:15px;font-weight:600;fill:var(--ink)}
+.bs{font-size:12.5px;fill:var(--mut)}
+.zt{font-size:15px;font-weight:800;fill:var(--ink)}
+.zs{font-size:12.5px;fill:var(--mut)}
+.lb{font-size:13px;fill:var(--mut)}
+.cl rect{fill:var(--cl);stroke:var(--ln)}
+.gw rect{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.bd{fill:none;stroke:var(--ink);stroke-width:1;stroke-dasharray:7 5}
+.grp{fill:none;stroke:var(--ln)}
+.md rect{fill:var(--emf);stroke:var(--em);stroke-width:1.2;transition:opacity .3s}
+.md text,.ex text,#op text{transition:opacity .3s}
+.bus rect{fill:var(--bus)}.bus text{fill:var(--busi)!important;font-weight:800}
+.busb{fill:var(--bus)}
+.chip rect{fill:var(--bus);stroke:var(--busi);stroke-opacity:.45}.chip text{fill:var(--busi)!important;font-size:13px;font-weight:600}
+.db path,.db ellipse{fill:var(--pk);stroke:var(--pks)}
+.ex rect{fill:var(--bg);stroke:var(--ink);transition:stroke .3s,stroke-width .3s}
+.ex.on rect{stroke:var(--em);stroke-width:3}
+.inf rect{fill:var(--cl);stroke:var(--ln)}
+.ln{stroke:var(--ink);stroke-width:1.2}
+.ln.sql{stroke-dasharray:2 4}
+.ln.dash{stroke-dasharray:6 4;stroke:var(--em);stroke-width:1.6}
+.ln.thick{stroke-width:2.2}
+.fade{transition:opacity .3s}
+.off{opacity:.28}
+.leg{display:flex;flex-wrap:wrap;gap:8px 22px;padding:4px max(4vw,16px) 0;color:var(--mut);font-size:14px}
+.leg span{display:inline-flex;align-items:center;gap:8px}
+.leg i{display:inline-block;width:28px;height:12px;border-radius:3px}
+</style>
+<section aria-label="Mimari diyagram">
+<div class="fig scroll">
