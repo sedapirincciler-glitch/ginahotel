@@ -15,6 +15,9 @@ Cevap gelince ilgili ADR ve sözleşme dosyası güncellenir, satır "Cevapland�
 | P6 | TGA bildirimini bugün kim, nasıl gönderiyor? | TGA adaptörü | Açık |
 | P7 | Muhasebe programınız ve e-Fatura entegratörünüz hangisi? | e-Fatura ve gider içe aktarma | Açık |
 | P8 | Kanal bazında komisyon oranları | Net oda geliri, bütçe | Açık (S-24) |
+| P10 | Rakip fiyatları MVP'de nasıl gelsin: Cenk/otelci haftalık tabloya girer (öneri) mi, veri sağlayıcısı mı? Hangi rakip oteller? | Gelir yönetimi (MVP) | Açık |
+| P11 | Pilot otelin geçen yılki rezervasyon verisi (rezervasyon ve iptal tarihiyle) alınabilir mi, hangi formatta? | Gelir yönetimi önerileri, geçen yıl kıyası | Açık |
+| P12 | Fiyat tabanı ve tavanı, otopilot eşiği (ör. ±%5 onaysız) | Gelir yönetimi kuralları | Açık |
 | P9 | Restoran, bar, spa gibi satış noktası var mı? Hangi POS / yazar kasa kullanılıyor, odaya yazma yapılıyor mu? Resepsiyonda hangi kart POS'u ya da yeni nesil yazar kasa POS'u var (marka, banka)? | "Odaya yolla" (Faz 2), kart POS entegrasyonu ya da SoftPOS | Açık |
 
 ## Tedarikçilere
