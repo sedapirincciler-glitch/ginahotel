@@ -3,6 +3,7 @@ import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { budgetRoutes } from './v1/budgets.js';
 import { storedBudgetRoutes } from './v1/stored-budgets.js';
+import { channelRoutes } from './v1/channels.js';
 import type { Db } from '../db.js';
 
 export async function buildApp(opts: { logger?: boolean; db?: Db } = {}) {
@@ -13,6 +14,9 @@ export async function buildApp(opts: { logger?: boolean; db?: Db } = {}) {
   await app.register(swaggerUi, { routePrefix: '/docs' });
   app.get('/health', async () => ({ ok: true }));
   await app.register(budgetRoutes);
-  if (opts.db) await app.register(storedBudgetRoutes(opts.db));
+  if (opts.db) {
+    await app.register(storedBudgetRoutes(opts.db));
+    await app.register(channelRoutes(opts.db)); // kendi kapsamında: ham gövde
+  }
   return app;
 }
