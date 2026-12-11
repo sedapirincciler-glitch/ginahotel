@@ -9,6 +9,8 @@ import { App } from './app/App.js';
 import { AuthScreen } from './auth/Auth.js';
 import { translate, type Locale } from './i18n.js';
 import { localToday } from './app/util.js';
+import { GuestCheckin, ProviderSdkPlaceholder } from './guest/GuestCheckin.js';
+import { makeApi } from './api.js';
 
 const TOKEN = 'gina.session';
 const store = {
@@ -16,6 +18,13 @@ const store = {
   set: (v: string | null) => { try { v ? sessionStorage.setItem(TOKEN, v) : sessionStorage.removeItem(TOKEN); } catch { /* storage off */ } },
 };
 let memoryToken: string | null = store.get();
+
+/** Guest self check-in link (ADR-013): no login, the token in the # part is the credential */
+function GuestRoot({ token }: { token: string }) {
+  const [api] = useState(() => makeApi(httpTransport('', () => null)));
+  const locale: Locale = navigator.language?.startsWith('tr') ? 'tr' : 'en';
+  return <GuestCheckin api={api} token={token} locale={locale} provider={(p) => <ProviderSdkPlaceholder {...p} />} onCheckout={(url) => { location.href = url; }} />;
+}
 
 function Root() {
   const [locale, setLocaleState] = useState<Locale>(() => { try { const l = localStorage.getItem('gina.locale'); return l === 'en' ? 'en' : 'tr'; } catch { return 'tr'; } });
@@ -66,4 +75,5 @@ function Root() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Root />);
+const guestToken = /^#checkin=(gck_[\w-]+)$/.exec(location.hash)?.[1];
+createRoot(document.getElementById('root')!).render(guestToken ? <GuestRoot token={guestToken} /> : <Root />);

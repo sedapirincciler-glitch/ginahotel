@@ -56,3 +56,28 @@ console.log('total ms', Date.now() - t0);
   const c = await demo.handle('POST', `/v1/hotels/${demo.ctx.hotelId}/budgets`, body);
   console.log('create', c.status, c.body.active_version?.result?.lines?.R01?.year);
 }
+
+// self check-in
+{
+  const a = await demo.handle('GET', `/v1/hotels/${demo.ctx.hotelId}/checkins?date=${demo.today}`);
+  console.log('checkins', a.status, a.body.arrivals.map((x: any) => `${x.guest_name}:${x.status ?? '-'}:${(x.guests ?? []).map((g: any) => g.status).join('/')}`).join(' | '));
+  const can = a.body.arrivals.find((x: any) => x.guest_name === 'Can Öztürk');
+  const pin = await demo.handle('POST', `/v1/hotels/${demo.ctx.hotelId}/checkins/${can.checkin_id}/pin`, {});
+  console.log('pin', pin.status, pin.body.status, pin.body.has_pin);
+  const phone = await demo.handle('GET', '/demo/phone');
+  const msg = phone.body.messages[0]?.text ?? '';
+  const code = /kodunuz: (\d{6})/.exec(msg)?.[1]; const room = /Oda (\d+)/.exec(msg)?.[1];
+  console.log('message', JSON.stringify(msg.slice(0, 80)), code, room);
+  const wrong = await demo.handle('POST', '/demo/lock/press', { room, code: '000000' });
+  const open = await demo.handle('POST', '/demo/lock/press', { room, code });
+  console.log('lock', wrong.body.opened, open.body.opened);
+  const after = await demo.handle('GET', `/v1/hotels/${demo.ctx.hotelId}/checkins/${can.checkin_id}`);
+  console.log('after', after.body.status, after.body.guests.map((g: any) => g.kbs_status).join(','), (await demo.handle('GET', '/demo/phone')).body.kbs.length);
+  // the guest's link
+  const l = await demo.handle('POST', `/v1/hotels/${demo.ctx.hotelId}/reservations/${a.body.arrivals.find((x: any) => x.guest_name === 'Emma Johnson').reservation_id}/checkin-link`, {});
+  const token = l.body.link.split('#checkin=')[1];
+  const v = await demo.handle('GET', `/v1/checkin/${token}`);
+  console.log('guest view', v.status, v.body.hotel, v.body.guests.map((g: any) => g.status).join('/'), 'balance', v.body.balance);
+  const pay = await demo.handle('POST', `/v1/checkin/${token}/payment`, { return_url: 'https://app.ginahotel.com/#checkin=' + token });
+  console.log('balance payment', pay.status, pay.body.amount, (pay.body.checkout_url ?? pay.body.message ?? '').slice(0, 50));
+}

@@ -17,6 +17,8 @@ import { receivePaymentWebhook } from '../../../src/modules/booking/engine.js';
 import { pgliteDb, migrateInBrowser } from './pglite-db.js';
 import { handle, type DemoContext } from './server.js';
 import { seedHistory } from './history.js';
+import * as ck from '../../../src/modules/checkin/checkin.js';
+import { fakeIdentity, fakeKbs, fakeLock, fakeMessaging, newFakeIdentityState, newFakeKbsState, newFakeLockState, newFakeMessagingState, completeFakeIdentity } from '../../../src/integration/adapters/fake-checkin.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -29,6 +31,12 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   const channelState: FakeState = { roomTypes: [], ratePlans: [], pushes: [], queue: [], acked: [] };
   const paymentState = newFakePaymentState();
   try { registerAdapter('fake', () => fakeAdapter(channelState)); } catch { /* already registered (reset) */ }
+  const ci = { identity: newFakeIdentityState(), lock: newFakeLockState(), kbs: newFakeKbsState(), messaging: newFakeMessagingState() };
+  const reg = (domain: string, name: string, make: () => unknown) => { try { register({ domain, provider: 'fake', name, credentialFields: [], hasSandbox: true, dataLocation: 'abroad' } as any, make); } catch { /* already registered */ } };
+  reg('identity_verification', 'Kimlik doğrulama (Sumsub gibi)', () => fakeIdentity(ci.identity));
+  reg('lock', 'Kilit (Seam gibi)', () => fakeLock(ci.lock));
+  reg('kbs', 'KBS (Bulut KBS gibi)', () => fakeKbs(ci.kbs));
+  reg('messaging', 'WhatsApp / SMS', () => fakeMessaging(ci.messaging));
   try { register({ domain: 'payment', provider: 'fake', name: 'Demo payment', credentialFields: [], hasSandbox: true, dataLocation: 'TR' } as any, () => fakePaymentProvider(paymentState)); } catch { /* idem */ }
 
   onStep('hotel');
@@ -67,11 +75,24 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
       await c.query(`insert into channel_mapping (connection_id, hotel_id, kind, internal_id, external_id) values ($1,$2,'room_type',$3,$4), ($1,$2,'rate_plan',$5,$6), ($1,$2,'rate_plan',$7,$8)`,
         [channel, hotelId, v.type, `RT-${code}`, v.flex, `RP-${code}-FLEX`, v.nr, `RP-${code}-NR`]);
     }
-    return { types: out, channel, payment };
+    const conn = async (domain: string, name: string) => (await c.query(`insert into integration_connection (hotel_id, domain, provider, name) values ($1,$2,'fake',$3) returning id`, [hotelId, domain, name])).rows[0].id as string;
+    const identity = await conn('identity_verification', 'Kimlik doğrulama (demo)');
+    const lock = await conn('lock', 'Kapı kilitleri (demo)');
+    await conn('kbs', 'KBS (demo)');
+    await conn('messaging', 'WhatsApp (demo)');
+    for (const v of Object.values(out)) for (const roomId of v.rooms) {
+      const no = (await c.query('select number from room where id = $1', [roomId])).rows[0].number;
+      const device = `lock-${no}`;
+      ci.lock.devices.set(device, { deviceRef: device, kind: 'lock', brand: 'Demo', online: true, batteryPercent: 80 });
+      await c.query('insert into lock_device (hotel_id, room_id, connection_id, device_ref) values ($1,$2,$3,$4)', [hotelId, roomId, lock, device]);
+    }
+    return { types: out, channel, payment, identity, lock };
   });
 
   const ctx: DemoContext = { db, hotelId, channelConnectionId: ids.channel, paymentConnectionId: ids.payment, channelState, paymentState,
-    user: { id: userId, name: 'Cenk', email: 'demo@ginahotel.com' }, locale: 'tr' };
+    user: { id: userId, name: 'Cenk', email: 'demo@ginahotel.com' }, locale: 'tr',
+    ci: { ...ci, identityConnectionId: ids.identity, lockConnectionId: ids.lock, baseUrl: 'https://app.ginahotel.com' } };
+  ck.registerCheckinJobs(db);
 
   onStep('reservations');
   const T = ids.types;
@@ -160,6 +181,32 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const room = (await c.query(`select id from room where number = '105' and hotel_id = $1`, [hotelId])).rows[0].id;
     await setup.closeRoom(c, hotelId, { roomId: room, startDate: addDays(today, 2), endDate: addDays(today, 6), reason: 'Banyo tadilatı' });
   });
+  // self check-in: links for today's and tomorrow's guests, in different states
+  await db.query(`update reservation set guest_phone = '+90 532 000 00 00' where hotel_id = $1 and check_in >= $2::date and check_in <= $3::date`, [hotelId, today, addDays(today, 3)]);
+  const byName = async (n: string) => (await tx(db, [hotelId], (c) => c.query('select id from reservation where guest_name = $1', [n]))).rows[0]?.id as string;
+  const verify = async (token: string, ordinal: number, outcome: any, given: string, family: string, doc: any = 'passport', nat = 'GBR') => {
+    await ck.giveConsent(db, token, ordinal, { privacy: true, biometric: true });
+    const s = await ck.startVerification(db, token, ordinal, 'tr');
+    const w = completeFakeIdentity(ci.identity, s.session_ref, outcome, { givenName: given, familyName: family, documentType: doc, nationality: nat });
+    await ck.receiveIdentityWebhook(db, ids.identity, w.body, w.headers);
+  };
+  const tokenOf = (link: string) => link.split('#checkin=')[1];
+  { // Emma: first guest verified, the second has not started
+    const l = await ck.sendLink(db, hotelId, await byName('Emma Johnson'), ctx.ci.baseUrl);
+    await verify(tokenOf(l.link), 1, 'approved', 'Emma', 'Johnson');
+  }
+  { // Can: everyone verified: the code goes at 14:00 (or now, from the panel)
+    const l = await ck.sendLink(db, hotelId, await byName('Can Öztürk'), ctx.ci.baseUrl);
+    await verify(tokenOf(l.link), 1, 'approved', 'Can', 'Öztürk', 'tr_national_id', 'TUR');
+    await verify(tokenOf(l.link), 2, 'approved', 'Deniz', 'Öztürk', 'tr_national_id', 'TUR');
+  }
+  { // Olivia (tomorrow): the face did not match three times: the owner decides
+    const l = await ck.sendLink(db, hotelId, await byName('Olivia Brown'), ctx.ci.baseUrl);
+    for (let i = 0; i < 3; i++) await verify(tokenOf(l.link), 1, 'low_face_match', 'Olivia', 'Brown');
+  }
+  // the phone shows only what happens from now on
+  ci.messaging.sent.length = 0;
+
   // last season: stays and the approved budget (performance screen, budget suggestion)
   await seedHistory(db, hotelId, today, T, { STD: 110, DLX: 155, SUI: 235 });
   // the channel manager has received everything up to now

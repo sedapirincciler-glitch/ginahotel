@@ -220,6 +220,39 @@ export async function startPayment(db: Db, reservationId: string, guestToken: st
 }
 
 /**
+ * Balance payment for a confirmed stay (self check-in "pay now"): the open folio balance, through the hotel's payment provider.
+ * The caller has authorised the guest (check-in link). Same rules as prepayment: card data never passes through us,
+ * the result is applied only from the signed webhook.
+ */
+export async function startBalancePayment(db: Db, hotelId: string, reservationId: string, returnUrl: string) {
+  const conn = await paymentConnection(db, hotelId);
+  const provider = getProvider<PaymentProvider>('payment', conn.provider);
+  const p = await tx(db, [hotelId], async (c) => {
+    const r = (await c.query('select status, currency, check_in::text, check_out::text from reservation where id = $1 for update', [reservationId])).rows[0];
+    if (!r || r.status !== 'confirmed') throw new BookingError('invalid_state', 'No balance is due for this reservation');
+    const folioId = await ensureFolio(c, hotelId, reservationId);
+    const bal = new Decimal((await c.query('select coalesce(sum(amount),0) b from folio_line where folio_id = $1', [folioId])).rows[0].b);
+    if (bal.lte(0)) throw new BookingError('invalid_state', 'Nothing to pay');
+    const open = (await c.query(`select * from payment where reservation_id = $1 and purpose = 'balance' and status = 'pending' and expires_at > now() and amount = $2 order by created_at desc limit 1`, [reservationId, bal.toFixed(2)])).rows[0];
+    if (open?.checkout_url) return { existing: open, r };
+    const n = (await c.query('select count(*)::int n from payment where reservation_id = $1', [reservationId])).rows[0].n + 1;
+    const created = (await c.query(
+      `insert into payment (hotel_id, reservation_id, connection_id, reference, purpose, mode, amount, currency, expires_at)
+       values ($1,$2,$3,$4,'balance','capture',$5,$6, now() + interval '1 hour') returning *`,
+      [hotelId, reservationId, conn.id, `res:${reservationId}:balance:${n}`, bal.toFixed(2), r.currency])).rows[0];
+    return { created, r };
+  });
+  if (p.existing) return { paymentId: p.existing.id as string, checkoutUrl: p.existing.checkout_url as string, amount: new Decimal(p.existing.amount).toFixed(2), currency: p.existing.currency as string };
+  const row = p.created;
+  const checkout = await call(db, conn, 'createCheckout', async () => provider.createCheckout(await adapterContext(db, conn, row.reference), {
+    reference: row.reference, amount: { amount: new Decimal(row.amount).toFixed(2), currency: row.currency }, mode: 'capture',
+    description: `Stay ${p.r.check_in} – ${p.r.check_out}`, returnUrl, expiresAt: new Date(row.expires_at),
+  }));
+  await tx(db, [hotelId], (c) => c.query('update payment set provider_payment_id = $2, checkout_url = $3, updated_at = now() where id = $1', [row.id, checkout.providerPaymentId, checkout.url]));
+  return { paymentId: row.id as string, checkoutUrl: checkout.url, amount: new Decimal(row.amount).toFixed(2), currency: row.currency as string };
+}
+
+/**
  * Payment webhook (B-05). The signature is verified by the adapter; each event goes to the inbox (unique),
  * then the payment is re-read from the provider and applied. Safe to receive the same event many times.
  */
@@ -278,7 +311,7 @@ async function applyPaymentEvent(db: Db, conn: { id: string; hotel_id: string; d
     if (confirm) {
       const full = new Decimal(p.amount).gte((await c.query('select total from reservation where id = $1', [res.id])).rows[0].total);
       await c.query(`update reservation set status = 'confirmed', hold_expires_at = null, payment_status = $2, payment_ref = $3, updated_at = now() where id = $1`,
-        [res.id, truth.status === 'authorized' ? 'pre_authorized' : full ? 'paid' : 'deposit_paid', p.provider_payment_id]);
+        [res.id, truth.status === 'authorized' ? 'pre_authorized' : full || p.purpose === 'balance' ? 'paid' : 'deposit_paid', p.provider_payment_id]);
       await c.query(`update night_revenue set counts = true where reservation_room_id in (select id from reservation_room where reservation_id = $1)`, [res.id]);
       await markAvailabilityDirty(c, conn.hotel_id, rooms, nights(days.check_in, days.check_out));
     } else {

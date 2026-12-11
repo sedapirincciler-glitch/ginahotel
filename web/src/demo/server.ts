@@ -18,6 +18,11 @@ import { completeFakePayment, type FakePaymentState } from '../../../src/integra
 import type { FakeState } from '../../../src/modules/channel/adapters/fake.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 import { PmsError } from '../../../src/modules/pms/setup.js';
+import * as ck from '../../../src/modules/checkin/checkin.js';
+import { IntegrationError } from '../../../src/integration/errors.js';
+import { runDueJobs } from '../../../src/integration/jobs.js';
+import { startBalancePayment } from '../../../src/modules/booking/engine.js';
+import { completeFakeIdentity, pressFakeLock, type FakeIdentityState, type FakeKbsState, type FakeLockState, type FakeMessagingState } from '../../../src/integration/adapters/fake-checkin.js';
 import { budgetSuggestion, budgetVariance, performance } from '../../../src/modules/budget/performance.js';
 import { approve, BudgetError, createBudget, getBudget, listBudgets, openRevision, updateDraft } from '../../../src/modules/budget/repository.js';
 import { BudgetInputError } from '../../../src/modules/budget/types.js';
@@ -32,6 +37,11 @@ export interface DemoContext {
   paymentState: FakePaymentState;
   user: { id: string; name: string; email: string };
   locale: 'tr' | 'en';
+  /** self check-in providers (fake, behave like Sumsub, Seam, Bulut KBS, WhatsApp) */
+  ci: {
+    identity: FakeIdentityState; lock: FakeLockState; kbs: FakeKbsState; messaging: FakeMessagingState;
+    identityConnectionId: string; lockConnectionId: string; baseUrl: string;
+  };
 }
 
 export interface Reply { status: number; body: any }
@@ -85,7 +95,22 @@ const routes: [string, string, Handler][] = [
   ['POST', '/v1/hotels/:hotelId/reservations/:id/cancel', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.cancelReservation(c, h, p.id, b.reason, ctx.user.id); return ops.reservationDetail(c, h, p.id); })],
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
-  ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', (ctx, p, b) => inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id }))],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // self check-in (ADR-013): staff
+  ['GET', '/v1/hotels/:hotelId/checkins', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ arrivals: await ck.listArrivals(c, h, q.date) }))],
+  ['GET', '/v1/hotels/:hotelId/checkins/:id', (ctx, p) => inHotel(ctx, p, (c, h) => ck.checkinDetail(c, h, p.id))],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/checkin-link', async (ctx, p) => { const r = await ck.sendLink(ctx.db, H(ctx, p), p.id, ctx.ci.baseUrl, ctx.user.id); return { checkin_id: r.checkinId, link: r.link }; }],
+  ['POST', '/v1/hotels/:hotelId/checkins/:id/guests/:guestId/decision', async (ctx, p, b) => { await ck.decideGuest(ctx.db, H(ctx, p), p.id, p.guestId, b.decision, b.reason, ctx.user.id); return inHotel(ctx, p, (c, h) => ck.checkinDetail(c, h, p.id)); }],
+  ['POST', '/v1/hotels/:hotelId/checkins/:id/pin', async (ctx, p, b) => {
+    if (b?.resend) await ck.resendPin(ctx.db, H(ctx, p), p.id, ctx.user.id); else await ck.issuePinIfDue(ctx.db, H(ctx, p), p.id, { force: true, userId: ctx.user.id });
+    return inHotel(ctx, p, (c, h) => ck.checkinDetail(c, h, p.id));
+  }],
+  // self check-in: guest (link)
+  ['GET', '/v1/checkin/:token', (ctx, p) => ck.guestView(ctx.db, p.token)],
+  ['POST', '/v1/checkin/:token/guests/:ordinal/consent', async (ctx, p, b) => { await ck.giveConsent(ctx.db, p.token, Number(p.ordinal), b); return { ok: true }; }],
+  ['POST', '/v1/checkin/:token/guests/:ordinal/verification', (ctx, p, b) => ck.startVerification(ctx.db, p.token, Number(p.ordinal), b?.locale ?? 'tr')],
+  ['POST', '/v1/checkin/:token/arrival', async (ctx, p, b) => { await ck.setArrival(ctx.db, p.token, b); return { ok: true }; }],
+  ['POST', '/v1/checkin/:token/payment', async (ctx, p, b) => { const k = await ck.reservationForToken(ctx.db, p.token); const r = await startBalancePayment(ctx.db, k.hotel_id, k.reservation_id, b.return_url); return { payment_id: r.paymentId, checkout_url: r.checkoutUrl, amount: r.amount, currency: r.currency }; }],
   // performance (ADR-011)
   ['GET', '/v1/hotels/:hotelId/performance', (ctx, p, _b, q) => performance(ctx.db, H(ctx, p), Number(q.year))],
   ['GET', '/v1/hotels/:hotelId/budgets', async (ctx, p) => ({ budgets: await listBudgets(ctx.db, H(ctx, p)) })],
@@ -153,6 +178,34 @@ const routes: [string, string, Handler][] = [
     return { applied };
   }],
   ['POST', '/demo/expire-holds', async (ctx) => ({ expired: await expireHolds(ctx.db) })],
+  // demo-only: what the identity provider, the lock and the phone do in real life
+  ['POST', '/demo/identity/complete', async (ctx, _p, b) => {
+    const w = completeFakeIdentity(ctx.ci.identity, b.session_ref, b.outcome, { givenName: b.given_name, familyName: b.family_name, documentType: b.document_type, nationality: b.nationality });
+    return { applied: await ck.receiveIdentityWebhook(ctx.db, ctx.ci.identityConnectionId, w.body, w.headers) };
+  }],
+  ['POST', '/demo/lock/press', async (ctx, _p, b) => {
+    const dev = (await ctx.db.query(`select ld.device_ref from lock_device ld join room r on r.id = ld.room_id where r.number = $1 and r.hotel_id = $2`, [b.room, ctx.hotelId])).rows[0];
+    if (!dev) return { opened: false };
+    const code = String(b.code ?? '').replace(/\s/g, '');
+    // demo: pressed at the arrival time if it is earlier now (the code works only from 14:00 on the arrival day)
+    const entry = [...ctx.ci.lock.codes.values()].find((x) => x.deviceRef === dev.device_ref && x.code === code && x.state === 'set');
+    const at = entry ? new Date(Math.max(Date.now(), entry.validFrom.getTime() + 5 * 60000)) : new Date();
+    const w = pressFakeLock(ctx.ci.lock, dev.device_ref, code, at);
+    if (!w) return { opened: false };
+    await ck.receiveLockWebhook(ctx.db, ctx.ci.lockConnectionId, w.body, w.headers);
+    await runDueJobs(ctx.db); // KBS reports
+    return { opened: true };
+  }],
+  ['POST', '/demo/lock/online', async (ctx, _p, b) => {
+    const dev = (await ctx.db.query(`select ld.device_ref from lock_device ld join room r on r.id = ld.room_id where r.number = $1 and r.hotel_id = $2`, [b.room, ctx.hotelId])).rows[0];
+    const d = dev && ctx.ci.lock.devices.get(dev.device_ref);
+    if (d) d.online = !!b.online;
+    return { room: b.room, online: d?.online ?? null };
+  }],
+  ['GET', '/demo/phone', async (ctx) => ({ messages: [...ctx.ci.messaging.sent].reverse().map((m) => ({ at: m.at, channel: m.channel, template: m.template, text: m.text })),
+    kbs: ctx.ci.kbs.reports.map((r) => ({ kind: r.kind, name: `${r.guest.givenName} ${r.guest.familyName}`, room: r.roomNo, at: r.at })),
+    locks: [...ctx.ci.lock.devices.values()].map((d) => ({ device: d.deviceRef, online: d.online })) })],
+  ['POST', '/demo/run-jobs', async (ctx) => ({ ...(await runDueJobs(ctx.db)), pins: await ck.issueDuePins(ctx.db) })],
 ];
 
 /** What a real channel manager does: sends a signed webhook. Here it goes through the real ingest path. */
@@ -197,8 +250,10 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       if (!pp.every((seg, i) => (seg.startsWith(':') ? ((params[seg.slice(1)] = decodeURIComponent(parts[i])), true) : seg === parts[i]))) continue;
       try {
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
-        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions)$/.test(u.pathname) ? 201 : 200, body: r };
+        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
+        if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
+        if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
         if (e instanceof BudgetInputError) return { status: 422, body: { error: 'invalid_budget_input', message: e.message, params: {} } };
         if (e instanceof BudgetError) return { status: e.code === 'not_found' ? 404 : 409, body: { error: e.code === 'locked' ? 'budget_locked' : e.code, message: e.message, params: {} } };
         const map = STATUS[e?.constructor?.name] ?? (e instanceof PmsError ? STATUS.PmsError : e instanceof FolioError ? STATUS.FolioError : e instanceof BookingError ? STATUS.BookingError : undefined);

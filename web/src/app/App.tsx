@@ -10,9 +10,11 @@ import { ChannelSimulator, WebBooking } from './Simulators.js';
 import { Team } from './Team.js';
 import { Performance } from './Performance.js';
 import { Budget } from './Budget.js';
+import { CheckinPage } from './Checkin.js';
+import { GuestPhone } from './GuestPhone.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'performance', 'budget', 'rates', 'setup', 'team', 'channel', 'booking', 'alerts'] as const;
+const PAGES = ['calendar', 'reservations', 'checkin', 'performance', 'budget', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -24,7 +26,7 @@ export interface Session {
 }
 
 /** Pages that only the demo has (they play the channel manager and the payment provider) */
-const DEMO_ONLY: Page[] = ['channel', 'booking'];
+const DEMO_ONLY: Page[] = ['channel', 'booking', 'phone'];
 
 export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo']; session?: Session }) {
   // The demo has no sign-in, so no team page; the real app has no simulators
@@ -68,7 +70,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
             {pages.map((p) => (
               <li key={p}><a href={`#${p}`} className={page === p ? 'on' : ''} onClick={(e) => { e.preventDefault(); go(p); }}>
                 {t(`nav.${p}`)}{p === 'alerts' && alertCount > 0 && <span className="badge">{alertCount}</span>}
-                {(p === 'channel' || p === 'booking') && <em>{t('app.demo')}</em>}
+                {DEMO_ONLY.includes(p) && <em>{t('app.demo')}</em>}
               </a></li>
             ))}
           </ul>
@@ -94,6 +96,8 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
         <main>
           {page === 'calendar' && <Calendar />}
           {page === 'reservations' && <Reservations />}
+          {page === 'checkin' && <CheckinPage />}
+          {page === 'phone' && props.demo && <GuestPhone />}
           {page === 'performance' && <Performance />}
           {page === 'budget' && <Budget />}
           {page === 'rates' && <Rates />}

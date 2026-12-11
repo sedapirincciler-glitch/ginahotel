@@ -18,6 +18,7 @@ import type { Tx } from '../../db.js';
 import { closeFolio, ensureFolio, folioSummary, reverseAccommodation } from '../folio/folio.js';
 import { lockRoomTypes, markAvailabilityDirty, negativeAvailability, nights, openAlert, writeReservation } from './reservations.js';
 import { PmsError } from './setup.js';
+import { enqueue } from '../../integration/jobs.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -220,7 +221,7 @@ export async function assignRoom(c: Tx, hotelId: string, reservationId: string, 
   await c.query('update reservation_room set room_id = $2 where id = $1', [rr.id, roomId]);
 }
 
-async function autoAssign(c: Tx, hotelId: string, reservationId: string) {
+export async function autoAssign(c: Tx, hotelId: string, reservationId: string) {
   const rooms = (await c.query(
     `select rr.id, rr.room_type_id, res.check_in::text, res.check_out::text from reservation_room rr join reservation res on res.id = rr.reservation_id
      where rr.reservation_id = $1 and rr.room_id is null`, [reservationId])).rows;
@@ -258,6 +259,9 @@ export async function checkOut(c: Tx, hotelId: string, id: string, opts: { force
   const balance = new Decimal(f.balance);
   if (!balance.isZero() && !opts.force) throw new PmsError('balance_not_zero', `The folio balance is ${f.balance} ${f.currency}`, { balance: f.balance, currency: f.currency });
   await c.query('update reservation set checked_out_at = now(), updated_at = now() where id = $1', [id]);
+  // self check-in (ADR-013, C-08): revoke the door code and report KBS check-out, through the job queue
+  if ((await c.query('select 1 from checkin where reservation_id = $1', [id])).rowCount)
+    await enqueue(c, { kind: 'checkin.checkout', idempotencyKey: `checkin:out:${id}`, hotelId, payload: { reservationId: id } });
   if (balance.isZero()) await closeFolio(c, folioId, opts.userId);
   else await openAlert(c, { hotelId, rule: 'FOL-CHECKOUT-BALANCE', priority: 'high', key: `checkout_balance:${id}`,
     message: 'A guest checked out with an open folio balance.', reason: { reservationId: id, balance: f.balance, currency: f.currency, userId: opts.userId } });

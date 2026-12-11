@@ -7,4 +7,5 @@ import m5 from '../../../db/migrations/005_folio_booking.sql';
 import m6 from '../../../db/migrations/006_pms_operations.sql';
 import m7 from '../../../db/migrations/007_data_region.sql';
 import m8 from '../../../db/migrations/008_folio_text_codes.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8]];
+import m9 from '../../../db/migrations/009_self_checkin.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9]];

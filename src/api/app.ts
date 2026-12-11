@@ -11,6 +11,7 @@ import { channelRoutes } from './v1/channels.js';
 import { authRoutes } from './v1/auth.js';
 import { bookingRoutes } from './v1/booking.js';
 import { emailConfig, type EmailConfig } from '../modules/notify/email.js';
+import { checkinRoutes } from './v1/checkin.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
 import { paymentWebhookRoutes } from './v1/payment-webhooks.js';
@@ -75,6 +76,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(bookingRoutes(opts.db, limit.booking ?? 30));
     await app.register(pmsRoutes(opts.db));
     await app.register(performanceRoutes(opts.db));
+    await app.register(checkinRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

@@ -14,4 +14,7 @@ const from = B.from;
 };
 
 export const Buffer = B;
-export const process = { env: {} as Record<string, string | undefined> };
+// Demo: a fresh random key per browser session (the demo database lives only in this tab)
+const demoKey = new Uint8Array(32);
+crypto.getRandomValues(demoKey);
+export const process = { env: { ENCRYPTION_KEY_V1: B.from(demoKey).toString('base64') } as Record<string, string | undefined> };

@@ -8,11 +8,13 @@ import { dataRegion } from './config.js';
 import { runDueJobs } from './integration/jobs.js';
 import { expireHolds, registerPaymentJobs } from './modules/booking/engine.js';
 import { emailConfig, emailProvider, registerEmailJobs } from './modules/notify/email.js';
+import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js';
 
 dataRegion(); // R-03
 const db = createDb();
 await migrate(db);
 registerPaymentJobs(db);
+registerCheckinJobs(db);
 const email = emailConfig(); // ADR-012: off unless EMAIL_PROVIDER is set
 if (email) registerEmailJobs(await emailProvider(email), email);
 
@@ -23,8 +25,9 @@ for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { stopping =
 while (!stopping) {
   try {
     const expired = await expireHolds(db);
+    const pins = await issueDuePins(db); // ADR-013 C-06: door codes due at 14:00 on the arrival day
     const jobs = await runDueJobs(db);
-    if (expired || jobs.done || jobs.retry || jobs.failed) console.log(JSON.stringify({ at: new Date().toISOString(), expired, jobs }));
+    if (expired || pins || jobs.done || jobs.retry || jobs.failed) console.log(JSON.stringify({ at: new Date().toISOString(), expired, pins, jobs }));
   } catch (e) {
     console.error('worker tick failed', e); // the next tick tries again; nothing is lost (state is in the database)
   }
