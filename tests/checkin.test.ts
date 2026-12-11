@@ -24,7 +24,7 @@ const S = { identity: newFakeIdentityState(), lock: newFakeLockState(), kbs: new
 
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const H = (p: string, h = hotel) => `/v1/hotels/${h}${p}`;
-const call = (method: 'GET' | 'POST' | 'PUT', url: string, u?: TestUser, payload?: unknown) =>
+const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, u?: TestUser, payload?: unknown) =>
   app.inject({ method, url, headers: u ? bearer(u.token) : {}, ...(payload === undefined ? {} : { payload: payload as any }) });
 const q = (sql: string, p: unknown[] = []) => tx(db, [hotel], (c) => c.query(sql, p));
 
