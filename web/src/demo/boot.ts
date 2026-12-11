@@ -20,6 +20,7 @@ import { seedHistory } from './history.js';
 import * as ck from '../../../src/modules/checkin/checkin.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as prop from '../../../src/modules/property/property.js';
+import * as ws from '../../../src/modules/website/website.js';
 import { fakeIdentity, fakeKbs, fakeLock, fakeMessaging, newFakeIdentityState, newFakeKbsState, newFakeLockState, newFakeMessagingState, completeFakeIdentity } from '../../../src/integration/adapters/fake-checkin.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 
@@ -208,6 +209,9 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   }
   // the wizard was finished when the hotel was set up (ADR-017); it can be opened again from the menu
   await db.query(`insert into onboarding (hotel_id, stage, answers, step, completed_at) values ($1, 'operating', $2, 'done', now())`, [hotelId, JSON.stringify({ has_pms: 'none', reception: 'no', uses_otas: true, wants_website: true })]);
+  // the website (ADR-019): published, with the engine embedded in the hotel's old site
+  await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'website') on conflict do nothing`, [hotelId]);
+  await tx(db, [hotelId], async (c) => { await ws.getSettings(c, hotelId); await ws.saveSettings(c, hotelId, { published: true, headline: { tr: 'Alaçatı’da taş evde sakin günler', en: 'Quiet days in a stone house in Alaçatı' }, allowed_domains: ['https://www.taskonak-alacati.com'] }, userId); });
   // the hotel information (ADR-016): mostly filled in, a few gaps to show what is missing
   await tx(db, [hotelId], async (c) => {
     await prop.saveProfile(c, hotelId, {

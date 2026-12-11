@@ -15,10 +15,11 @@ import { GuestPhone } from './GuestPhone.js';
 import { HousekeepingPage, TasksPage } from './Tasks.js';
 import { PropertyPage } from './Property.js';
 import { OnboardingPage } from './Onboarding.js';
+import { WebsitePage } from './Website.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'property', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
+const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -36,7 +37,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
   // The demo has no sign-in, so no team page; the real app has no simulators
   const myRole = props.session?.hotels.find((h) => h.hotel_id === props.hotelId)?.role;
   const [modules, setModules] = useState<ModuleRow[] | null>(null);
-  const moduleOn = (p: Page) => !PAGE_MODULE[p] || !!modules?.some((m) => m.key === PAGE_MODULE[p] && m.enabled);
+  const moduleOn = (p: Page) => !PAGE_MODULE[p] || PAGE_MODULE[p].split('|').some((k) => !!modules?.some((m) => m.key === k && m.enabled));
   const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget' || p === 'onboarding') && myRole === 'staff')))
     .filter((p) => modules == null ? !PAGE_MODULE[p] || p === 'calendar' : moduleOn(p));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
@@ -119,6 +120,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'performance' && <Performance />}
           {page === 'budget' && <Budget />}
           {page === 'property' && <PropertyPage canEdit={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
+          {page === 'website' && <WebsitePage canEdit={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'rates' && <Rates />}
           {page === 'setup' && <SetupPage />}
           {page === 'channel' && props.demo && <ChannelSimulator />}

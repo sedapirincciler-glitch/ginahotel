@@ -16,6 +16,8 @@ import { moduleRoutes } from './v1/modules.js';
 import { taskRoutes } from './v1/tasks.js';
 import { propertyRoutes } from './v1/property.js';
 import { onboardingRoutes } from './v1/onboarding.js';
+import { websiteRoutes } from './v1/website.js';
+import { frameAncestors } from '../modules/website/website.js';
 import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
@@ -62,7 +64,11 @@ export async function buildApp(opts: AppOptions = {}) {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
-    if (!req.url.startsWith('/docs')) {
+    const book = /^\/book\/([a-z0-9-]{3,40})(\?|$)/.exec(req.url);
+    if (book && opts.db && String(reply.getHeader('content-type') ?? '').startsWith('text/html')) {
+      // W-04: the booking page may be framed only by the hotel's own sites
+      reply.header('content-security-policy', APP_CSP.replace("frame-ancestors 'none'", `frame-ancestors ${await frameAncestors(opts.db, book[1])}`));
+    } else if (!req.url.startsWith('/docs')) {
       reply.header('x-frame-options', 'DENY');
       if (String(reply.getHeader('content-type') ?? '').startsWith('text/html')) reply.header('content-security-policy', APP_CSP);
     }
@@ -95,6 +101,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(taskRoutes(opts.db));
     await app.register(propertyRoutes(opts.db));
     await app.register(onboardingRoutes(opts.db));
+    await app.register(websiteRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

@@ -39,7 +39,7 @@ export function suggestModules(stage: 'new' | 'operating' | null, a: Answers) {
     if (a.uses_otas !== false || stage === 'new') on.add('distribution');
     if (a.reception === 'no' || a.reception === 'partly') on.add('self_checkin');
   } else notes.push('external_pms');
-  if (a.wants_website) later.push('website');
+  if (a.wants_website) on.add('website');
   if (stage === 'new') notes.push('consulting_new');
   later.push('guest_chat', 'reviews');
   return { on: CATALOG.map((m) => m.key).filter((k) => on.has(k)), later, notes };

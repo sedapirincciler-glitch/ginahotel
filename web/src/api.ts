@@ -18,9 +18,13 @@ export function makeApiWith401(transport: Transport, onUnauthorized: () => void)
 
 export function httpTransport(base: string, token: () => string | null): Transport {
   return async (method, path, body) => {
+    // a booking guest token goes in a header, never in the address (addresses end up in logs)
+    const m = /[?&]guest_token=([^&]+)/.exec(path);
+    const guest: string | null = m ? decodeURIComponent(m[1]) : null;
+    if (m) path = path.replace(m[0], '');
     try {
       const r = await fetch(base + path, {
-        method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token() ? { authorization: `Bearer ${token()}` } : {}) },
+        method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token() ? { authorization: `Bearer ${token()}` } : {}), ...(guest ? { 'x-guest-token': guest } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       return { status: r.status, body: await r.json().catch(() => ({})) };

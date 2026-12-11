@@ -28,7 +28,7 @@ export const CATALOG: ModuleInfo[] = [
   { key: 'distribution', status: 'available', requires: ['pms'] },
   { key: 'self_checkin', status: 'available', requires: ['pms'] },
   { key: 'tasks', status: 'available', requires: ['pms'] },
-  { key: 'website', status: 'soon', requires: [] },
+  { key: 'website', status: 'available', requires: [] },
   { key: 'guest_chat', status: 'soon', requires: [] },
   { key: 'voice', status: 'soon', requires: [] },
   { key: 'reviews', status: 'soon', requires: [] },

@@ -31,6 +31,7 @@ import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as prop from '../../../src/modules/property/property.js';
 import * as ob from '../../../src/modules/onboarding/onboarding.js';
 import * as mv from '../../../src/modules/pms/move.js';
+import * as ws from '../../../src/modules/website/website.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
 import { createHash } from 'node:crypto';
@@ -104,6 +105,10 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // website and embedded engine (ADR-019)
+  ['GET', '/v1/hotels/:hotelId/website', (ctx, p) => inHotel(ctx, p, (c, h) => ws.getSettings(c, h))],
+  ['PUT', '/v1/hotels/:hotelId/website', (ctx, p, b) => inHotel(ctx, p, (c, h) => ws.saveSettings(c, h, b, ctx.user.id))],
+  ['GET', '/v1/public/sites/:slug', async (ctx, p, _b, q) => { const s = await ws.publicSite(ctx.db, p.slug, q.lang === 'en' ? 'en' : 'tr'); if (!s) throw new ck.CheckinError('not_found', 'Not found'); return s; }],
   // calendar moves (ADR-018)
   ['POST', '/v1/hotels/:hotelId/reservations/:id/move', (ctx, p, b) => inHotel(ctx, p, (c, h) => mv.moveStay(c, h, p.id, { lineId: b.line_id, roomId: b.room_id, checkIn: b.check_in, checkOut: b.check_out, typeChange: b.type_change, dryRun: b.dry_run, userId: ctx.user.id }))],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId/lock', (ctx, p, b) => inHotel(ctx, p, (c, h) => mv.lockStay(c, h, p.id, p.roomLineId, !!b.locked, ctx.user.id))],
@@ -303,6 +308,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof ws.WebsiteError) return { status: e.code === 'conflict' ? 409 : e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'conflict' ? 'slug_taken' : e.code, message: e.message, params: e.params } };
         if (e instanceof ob.OnboardingError) return { status: e.code === 'conflict' ? 409 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof prop.PropertyError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof tk.TaskError) return { status: ({ not_found: 404, invalid_state: 409, invalid_request: 422 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };

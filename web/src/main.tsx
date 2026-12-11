@@ -10,6 +10,7 @@ import { AuthScreen } from './auth/Auth.js';
 import { translate, type Locale } from './i18n.js';
 import { localToday } from './app/util.js';
 import { GuestCheckin, ProviderSdkPlaceholder } from './guest/GuestCheckin.js';
+import { PublicSite } from './guest/PublicSite.js';
 import { makeApi } from './api.js';
 
 const TOKEN = 'gina.session';
@@ -24,6 +25,20 @@ function GuestRoot({ token }: { token: string }) {
   const [api] = useState(() => makeApi(httpTransport('', () => null)));
   const locale: Locale = navigator.language?.startsWith('tr') ? 'tr' : 'en';
   return <GuestCheckin api={api} token={token} locale={locale} provider={(p) => <ProviderSdkPlaceholder {...p} />} onCheckout={(url) => { location.href = url; }} />;
+}
+
+/** The hotel website (/s/:slug) and the booking engine (/book/:slug, also inside the hotel's own site) — ADR-019 */
+function SiteRoot({ slug, mode }: { slug: string; mode: 'site' | 'book' }) {
+  const [api] = useState(() => makeApi(httpTransport('', () => null)));
+  const qs = new URLSearchParams(location.search);
+  const locale: Locale = (qs.get('lang') ?? navigator.language ?? 'tr').startsWith('tr') ? 'tr' : 'en';
+  if (qs.get('paid')) return <div className="ps ps-book"><div className="ps-done ok"><h3>{translate(locale, 'ps.paidReturn')}</h3></div></div>;
+  const framed = window.top !== window.self;
+  return <PublicSite api={api} slug={slug} locale={locale} mode={mode} onPay={async (p) => {
+    // the provider's secure payment page; inside a frame it opens in a new tab (payment pages refuse frames)
+    if (framed) window.open(p.checkoutUrl, '_blank', 'noopener'); else location.href = p.checkoutUrl;
+    return 'redirected';
+  }} />;
 }
 
 function Root() {
@@ -76,4 +91,5 @@ function Root() {
 }
 
 const guestToken = /^#checkin=(gck_[\w-]+)$/.exec(location.hash)?.[1];
-createRoot(document.getElementById('root')!).render(guestToken ? <GuestRoot token={guestToken} /> : <Root />);
+const site = /^\/(s|book)\/([a-z0-9-]{3,40})\/?$/.exec(location.pathname);
+createRoot(document.getElementById('root')!).render(guestToken ? <GuestRoot token={guestToken} /> : site ? <SiteRoot slug={site[2]} mode={site[1] === 's' ? 'site' : 'book'} /> : <Root />);
