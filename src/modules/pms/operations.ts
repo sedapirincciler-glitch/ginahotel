@@ -39,7 +39,7 @@ async function hotelToday(c: Tx, hotelId: string): Promise<string> {
 /** Availability, prices and room assignments for [from, to). Up to 62 days. */
 export async function calendar(c: Tx, hotelId: string, from: string, to: string) {
   const days = range(from, to, 62);
-  const types = (await c.query('select id, code, name from room_type where hotel_id = $1 and active order by code', [hotelId])).rows;
+  const types = (await c.query('select id, code, name, adult_capacity from room_type where hotel_id = $1 and active order by code', [hotelId])).rows;
   const avail = (await c.query(
     `select t as room_type_id, d::date::text as day, available_rooms(t, d::date) as available
      from unnest($1::uuid[]) t cross join unnest($2::date[]) d`, [types.map((t) => t.id), days])).rows;
@@ -51,12 +51,14 @@ export async function calendar(c: Tx, hotelId: string, from: string, to: string)
   const rooms = (await c.query('select id, room_type_id, number from room where hotel_id = $1 and active order by number', [hotelId])).rows;
   const stays = (await c.query(
     `select rr.room_id, rr.id as reservation_room_id, res.id as reservation_id, res.status, res.guest_name, res.channel,
-            res.check_in::text, res.check_out::text, res.checked_in_at is not null as checked_in, res.checked_out_at is not null as checked_out
+            res.check_in::text, res.check_out::text, res.checked_in_at is not null as checked_in, res.checked_out_at is not null as checked_out,
+            rr.locked, rr.upgraded_from_room_type_id is not null as upgraded, res.source = 'channel_manager' as from_channel, rr.adults, rr.children
      from reservation_room rr join reservation res on res.id = rr.reservation_id
      where rr.hotel_id = $1 and rr.room_id is not null and res.check_in < $3::date and res.check_out > $2::date
        and (res.status = 'confirmed' or (res.status = 'hold' and res.hold_expires_at > now()))`, [hotelId, from, to])).rows;
   const unassigned = (await c.query(
-    `select rr.room_type_id, res.id as reservation_id, res.guest_name, res.check_in::text, res.check_out::text
+    `select rr.room_type_id, rr.id as reservation_room_id, res.id as reservation_id, res.guest_name, res.check_in::text, res.check_out::text, res.channel,
+            res.source = 'channel_manager' as from_channel
      from reservation_room rr join reservation res on res.id = rr.reservation_id
      where rr.hotel_id = $1 and rr.room_id is null and res.status = 'confirmed' and res.check_in < $3::date and res.check_out > $2::date
      order by res.check_in`, [hotelId, from, to])).rows;
@@ -74,7 +76,7 @@ export async function calendar(c: Tx, hotelId: string, from: string, to: string)
           closed_to_arrival: r.closed_to_arrival, closed_to_departure: r.closed_to_departure, stop_sell: r.stop_sell };
       }
       return {
-        id: t.id, code: t.code, name: t.name,
+        id: t.id, code: t.code, name: t.name, adult_capacity: t.adult_capacity,
         available: Object.fromEntries(avail.filter((a) => a.room_type_id === t.id).map((a) => [a.day, a.available])),
         rate_plans: [...plans.values()],
         rooms: rooms.filter((r) => r.room_type_id === t.id).map((r) => ({
@@ -123,8 +125,8 @@ export async function reservationDetail(c: Tx, hotelId: string, id: string) {
   if (!r) throw new PmsError('not_found', 'Reservation not found');
   const rooms = (await c.query(
     `select rr.id, rr.room_type_id, rt.name as room_type, rr.rate_plan_id, rp.name as rate_plan, rr.room_id, ro.number as room,
-            rr.adults, rr.children, rr.external_room_type, rr.external_rate_plan
-     from reservation_room rr left join room_type rt on rt.id = rr.room_type_id left join rate_plan rp on rp.id = rr.rate_plan_id
+            rr.adults, rr.children, rr.external_room_type, rr.external_rate_plan, rr.locked, ut.name as upgraded_from
+     from reservation_room rr left join room_type ut on ut.id = rr.upgraded_from_room_type_id left join room_type rt on rt.id = rr.room_type_id left join rate_plan rp on rp.id = rr.rate_plan_id
      left join room ro on ro.id = rr.room_id where rr.reservation_id = $1 order by rr.id`, [id])).rows;
   return { ...r, total: new Decimal(r.total).toFixed(2), commission: r.commission == null ? null : new Decimal(r.commission).toFixed(2), rooms };
 }

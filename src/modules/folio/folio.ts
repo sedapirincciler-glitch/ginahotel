@@ -52,6 +52,12 @@ export async function ensureFolio(c: Tx, hotelId: string, reservationId: string)
     throw new FolioError('not_found', 'Reservation not found');
   }
   const folioId = r.rows[0].id as string;
+  await postAccommodation(c, hotelId, folioId, reservationId);
+  return folioId;
+}
+
+/** F-06: one charge per room and night from night_revenue (idempotent: a night already posted is not posted again) */
+export async function postAccommodation(c: Tx, hotelId: string, folioId: string, reservationId: string) {
   // F-06
   const nights = (await c.query(
     `select n.reservation_room_id, n.night::text, n.gross_amount, n.net_amount, n.currency, h.vat_rate, h.accommodation_tax_rate,
@@ -69,7 +75,6 @@ export async function ensureFolio(c: Tx, hotelId: string, reservationId: string)
       vatRate: n.net_amount == null ? null : n.vat_rate, accommodationTaxRate: n.net_amount == null ? null : n.accommodation_tax_rate,
       serviceDate: n.night, idempotencyKey: `res:${reservationId}:room:${n.reservation_room_id}:night:${n.night}` });
   }
-  return folioId;
 }
 
 /** Accommodation charges opened by F-06 that are not reversed yet (used by cancellation and hold expiry) */

@@ -127,6 +127,9 @@ export function ReservationDrawer({ id, onClose }: { id: string; onClose: () => 
               <option value="">{t('res.assign')}…</option>
               {type?.rooms.filter((x: any) => x.active).map((x: any) => <option key={x.id} value={x.id}>{x.number}</option>)}
             </select>
+            {live && line.room_id && <button className={line.locked ? 'on' : ''} aria-pressed={!!line.locked} title={t('res.lockHint')}
+              onClick={() => act(() => api('POST', `${base}/rooms/${line.id}/lock`, { locked: !line.locked }))}>{line.locked ? `🔒 ${t('res.locked')}` : t('res.lock')}</button>}
+            {line.upgraded_from && <small className="muted">⬆ {t('res.upgradedFrom', { type: line.upgraded_from })}</small>}
           </div>
         );
       })}

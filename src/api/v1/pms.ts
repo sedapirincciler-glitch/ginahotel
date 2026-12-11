@@ -20,6 +20,7 @@
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { tx, type Db, type Tx } from '../../db.js';
+import * as mv from '../../modules/pms/move.js';
 import type { Action } from '../../modules/auth/permissions.js';
 import * as setup from '../../modules/pms/setup.js';
 import * as ops from '../../modules/pms/operations.js';
@@ -182,6 +183,18 @@ export function pmsRoutes(db: Db) {
       await ops.assignRoom(c, h, req.params.id, req.params.roomLineId, req.body.room_id);
       return ops.reservationDetail(c, h, req.params.id);
     }));
+
+    // calendar moves (ADR-018)
+    app.post<{ Params: P; Body: { line_id: string; room_id?: string | null; check_in?: string; check_out?: string; type_change?: boolean; dry_run?: boolean } }>('/v1/hotels/:hotelId/reservations/:id/move', {
+      schema: { tags: otags, security, params: hotelParams({ id: uuid }), summary: 'Move a stay to another room or dates, stretch it, upgrade it; dry_run shows the change first',
+        body: { type: 'object', additionalProperties: false, required: ['line_id'], properties: { line_id: uuid, room_id: { anyOf: [uuid, { type: 'null' }] },
+          check_in: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, check_out: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, type_change: { type: 'boolean' }, dry_run: { type: 'boolean' } } } },
+    }, (req) => inHotel(req, 'reservations.write', (c, h, userId) => mv.moveStay(c, h, req.params.id, { lineId: req.body.line_id, roomId: req.body.room_id, checkIn: req.body.check_in,
+      checkOut: req.body.check_out, typeChange: req.body.type_change, dryRun: req.body.dry_run, userId })));
+    app.post<{ Params: P & { roomLineId: string }; Body: { locked: boolean } }>('/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId/lock', {
+      schema: { tags: otags, security, params: hotelParams({ id: uuid, roomLineId: uuid }), summary: 'Lock a stay to its room (no moves) or unlock it',
+        body: { type: 'object', additionalProperties: false, required: ['locked'], properties: { locked: { type: 'boolean' } } } },
+    }, (req) => inHotel(req, 'reservations.write', (c, h, userId) => mv.lockStay(c, h, req.params.id, req.params.roomLineId, req.body.locked, userId)));
 
     app.post<{ Params: P }>('/v1/hotels/:hotelId/reservations/:id/check-in', { schema: { tags: otags, security, params: hotelParams({ id: uuid }) } },
       (req) => inHotel(req, 'reservations.write', async (c, h) => {

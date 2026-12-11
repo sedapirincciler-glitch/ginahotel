@@ -30,6 +30,7 @@ import { listModules, moduleGate, ModuleError, setModule } from '../../../src/mo
 import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as prop from '../../../src/modules/property/property.js';
 import * as ob from '../../../src/modules/onboarding/onboarding.js';
+import * as mv from '../../../src/modules/pms/move.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
 import { createHash } from 'node:crypto';
@@ -55,7 +56,7 @@ export interface Reply { status: number; body: any }
 type Handler = (ctx: DemoContext, p: Record<string, string>, body: any, q: Record<string, string>) => Promise<any>;
 
 const STATUS: Record<string, Record<string, number>> = {
-  PmsError: { not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409 },
+  PmsError: { not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409, room_locked: 409, type_change: 409, capacity: 422 },
   FolioError: { not_found: 404, folio_closed: 409, balance_not_zero: 409, already_reversed: 409, invalid_amount: 422 },
   BudgetError: { not_found: 404, conflict: 409, locked: 409 },
   BookingError: { invalid_request: 422, not_available: 409, not_found: 404, hold_expired: 410, invalid_state: 409, payment_not_configured: 409, booking_disabled: 409 },
@@ -103,6 +104,9 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // calendar moves (ADR-018)
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/move', (ctx, p, b) => inHotel(ctx, p, (c, h) => mv.moveStay(c, h, p.id, { lineId: b.line_id, roomId: b.room_id, checkIn: b.check_in, checkOut: b.check_out, typeChange: b.type_change, dryRun: b.dry_run, userId: ctx.user.id }))],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId/lock', (ctx, p, b) => inHotel(ctx, p, (c, h) => mv.lockStay(c, h, p.id, p.roomLineId, !!b.locked, ctx.user.id))],
   // onboarding (ADR-017)
   ['GET', '/v1/hotels/:hotelId/onboarding', (ctx, p) => inHotel(ctx, p, (c, h) => ob.getState(c, h))],
   ['PUT', '/v1/hotels/:hotelId/onboarding', (ctx, p, b) => inHotel(ctx, p, (c, h) => ob.saveState(c, h, b, ctx.user.id))],

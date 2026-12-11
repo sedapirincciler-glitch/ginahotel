@@ -11,7 +11,7 @@ import type { Tx } from '../../db.js';
 import { lockRoomTypes, markAvailabilityDirty, markRateDirty, nights } from './reservations.js';
 
 export class PmsError extends Error {
-  constructor(public code: 'not_found' | 'conflict' | 'invalid_request' | 'room_occupied' | 'not_available' | 'invalid_state' | 'managed_by_channel' | 'balance_not_zero', message: string, public params: Record<string, unknown> = {}) { super(message); }
+  constructor(public code: 'not_found' | 'conflict' | 'invalid_request' | 'room_occupied' | 'not_available' | 'invalid_state' | 'managed_by_channel' | 'balance_not_zero' | 'room_locked' | 'type_change' | 'capacity', message: string, public params: Record<string, unknown> = {}) { super(message); }
 }
 
 const HORIZON_DAYS = 500; // how far ahead availability is re-sent when a room is added or deactivated

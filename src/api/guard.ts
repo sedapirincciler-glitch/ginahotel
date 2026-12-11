@@ -58,7 +58,7 @@ const FOLIO_STATUS: Record<FolioError['code'], number> = {
 };
 
 const PMS_STATUS: Record<PmsError['code'], number> = {
-  not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409,
+  not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409, room_locked: 409, type_change: 409, capacity: 422,
 };
 
 /** Maps known errors to HTTP responses; returns undefined for anything else */
