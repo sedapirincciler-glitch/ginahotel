@@ -6,23 +6,23 @@ import { budgetRoutes } from './v1/budgets.js';
 import { storedBudgetRoutes } from './v1/stored-budgets.js';
 import { channelRoutes } from './v1/channels.js';
 import { authRoutes } from './v1/auth.js';
-import { hataYakala } from './kimlik.js';
+import { handleKnownError } from './guard.js';
 import type { Db } from '../db.js';
 
-export interface AppSecenekleri {
+export interface AppOptions {
   logger?: boolean;
   db?: Db;
-  /** Dakikada istek sınırı, IP başına. giris: login, 2FA, davet uçları */
-  hizSiniri?: { genel: number; giris: number };
-  /** Ters vekil (barındırma) arkasında gerçek istemci IP'si için */
+  /** Requests per minute per IP. login: login, 2FA and invitation endpoints */
+  rateLimit?: { general: number; login: number };
+  /** Behind a reverse proxy (hosting), to see the real client IP */
   trustProxy?: boolean;
 }
 
-export async function buildApp(opts: AppSecenekleri = {}) {
-  const sinir = opts.hizSiniri ?? { genel: 300, giris: 10 };
+export async function buildApp(opts: AppOptions = {}) {
+  const limit = opts.rateLimit ?? { general: 300, login: 10 };
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: opts.trustProxy ?? false, ajv: { customOptions: { coerceTypes: false } } });
-  app.decorateRequest('kullanici', null);
-  await app.register(rateLimit, { max: sinir.genel, timeWindow: '1 minute' });
+  app.decorateRequest('user', null);
+  await app.register(rateLimit, { max: limit.general, timeWindow: '1 minute' });
   await app.register(swagger, {
     openapi: {
       info: { title: 'GinaHotel API', version: '0.2.0', description: 'Owner dashboard platform API. Keys are stable and versioned (GET /v1/budget-keys). Log in with /v1/auth/login, then send Authorization: Bearer <token>.' },
@@ -31,15 +31,15 @@ export async function buildApp(opts: AppSecenekleri = {}) {
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
   app.setErrorHandler((e, _req, reply) => {
-    if (hataYakala(e, reply)) return;
+    if (handleKnownError(e, reply)) return;
     reply.send(e);
   });
   app.get('/health', async () => ({ ok: true }));
-  await app.register(budgetRoutes); // giriş gerektirmez: saklama yok, yalnızca hesap
+  await app.register(budgetRoutes); // no login: nothing is stored, calculation only
   if (opts.db) {
-    await app.register(authRoutes(opts.db, sinir.giris));
+    await app.register(authRoutes(opts.db, limit.login));
     await app.register(storedBudgetRoutes(opts.db));
-    await app.register(channelRoutes(opts.db)); // kendi kapsamında: ham gövde, imzayla doğrulanır
+    await app.register(channelRoutes(opts.db)); // own scope: raw body, verified by signature
   }
   return app;
 }

@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
-    "admin:create": "tsx scripts/yonetici-olustur.ts"
+    "admin:create": "tsx scripts/create-admin.ts"
   },
   "keywords": [],
   "author": "",

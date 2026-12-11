@@ -1,15 +1,13 @@
 /**
- * Budget API v1 (public contract is English; internal modules keep Turkish names).
+ * Budget API v1.
  *
  *   GET  /v1/budget-keys        → key registry (stable keys, versioned)
- *   POST /v1/budgets/calculate  → stateless calculation of an annual budget
- *
- * Persistence (create / version / approve budgets) comes next, once the database is in place.
+ *   POST /v1/budgets/calculate  → stateless calculation of an annual budget (no login: nothing is stored)
  */
 import type { FastifyInstance } from 'fastify';
-import { ANAHTAR_SURUMU, TUM_ANAHTARLAR } from '../../moduller/butce/anahtarlar.js';
-import { butceHesapla } from '../../moduller/butce/hesapla.js';
-import { ButceGirdiHatasi, type ButceGirdisi, type Seri } from '../../moduller/butce/tipler.js';
+import { ALL_KEYS, KEY_VERSION } from '../../modules/budget/keys.js';
+import { calculate } from '../../modules/budget/calculate.js';
+import { BudgetInputError, type BudgetInput, type Series } from '../../modules/budget/types.js';
 
 const currency = { type: 'string', enum: ['EUR', 'TRY'] } as const;
 const num = { type: 'number' } as const;
@@ -70,52 +68,30 @@ export const budgetInputSchema = {
   },
 } as const;
 
-export interface ApiInput {
-  hotel: { name: string; year: number; room_count: number; reporting_currency: 'EUR' | 'TRY'; adr_currency?: 'EUR' | 'TRY' };
-  months: Array<{ open_days: number; closed_room_nights?: number; occupancy?: number; adr?: number; other_revenue?: number; fx_rate?: number | null }>;
-  channels?: Array<{ name: string; share: number; commission: number }>;
-  expenses?: Array<{ category: string; code?: string; behavior?: 'fixed' | 'variable'; currency?: 'EUR' | 'TRY'; monthly: number | number[] }>;
-}
+export type ApiInput = BudgetInput;
 
-export function toInternal(b: ApiInput): ButceGirdisi {
-  return {
-    otel: { ad: b.hotel.name, yil: b.hotel.year, oda_sayisi: b.hotel.room_count, raporlama_pb: b.hotel.reporting_currency, adr_pb: b.hotel.adr_currency },
-    aylar: b.months.map((m) => ({
-      acik_gun: m.open_days, kapali_oda_gecesi: m.closed_room_nights, doluluk: m.occupancy, adr: m.adr, diger_gelir: m.other_revenue, kur: m.fx_rate,
-    })),
-    kanallar: b.channels?.map((c) => ({ ad: c.name, pay: c.share, komisyon: c.commission })),
-    giderler: b.expenses?.map((e) => ({
-      kategori: e.category, kod: e.code, davranis: e.behavior === 'variable' ? 'degisken' : 'sabit', pb: e.currency, aylik: e.monthly,
-    })),
-  };
-}
-
-const toSeries = (s: Seri) => ({ months: s.aylar, year: s.yil });
-
-/** Pure: same function runs in the server route and in the browser test console. */
+/** Pure: the same function runs in the server route and in the browser test console. */
 export function calculateBudget(body: ApiInput) {
-  const r = butceHesapla(toInternal(body));
+  const r = calculate(body);
   return {
-    key_version: ANAHTAR_SURUMU,
-    currency: r.raporlama_pb,
-    lines: Object.fromEntries(Object.entries(r.satirlar).map(([k, s]) => [k, toSeries(s)])),
-    expenses: r.giderler.map((g) => ({
-      code: g.kod, category: g.kategori, behavior: g.davranis === 'sabit' ? 'fixed' : 'variable', category_candidate: g.kategori_adayi, amount: toSeries(g.tutar),
-    })),
-    warnings: r.uyarilar,
+    key_version: KEY_VERSION,
+    currency: r.currency,
+    lines: r.lines as Record<string, Series>,
+    expenses: r.expenses.map((e) => ({ code: e.code, category: e.category, behavior: e.behavior, category_candidate: e.categoryCandidate, amount: e.amount })),
+    warnings: r.warnings,
   };
 }
 
 export function budgetKeys() {
   return {
-    version: ANAHTAR_SURUMU,
-    keys: TUM_ANAHTARLAR.map((k) => ({
-      key: k.anahtar,
-      name_tr: k.ad,
-      type: k.tur,
-      unit: k.birim,
-      aggregation: k.toplama === 'topla' ? { method: 'sum' } : { method: 'ratio', numerator: k.toplama.pay, denominator: k.toplama.payda },
-      deprecated: k.kullanimdan_kalkti ?? false,
+    version: KEY_VERSION,
+    keys: ALL_KEYS.map((k) => ({
+      key: k.key,
+      name_tr: k.nameTr,
+      type: k.type,
+      unit: k.unit,
+      aggregation: k.aggregation === 'sum' ? { method: 'sum' } : { method: 'ratio', numerator: k.aggregation.numerator, denominator: k.aggregation.denominator },
+      deprecated: k.deprecated ?? false,
     })),
   };
 }
@@ -151,7 +127,7 @@ export async function budgetRoutes(app: FastifyInstance) {
     try {
       return calculateBudget(req.body);
     } catch (e) {
-      if (e instanceof ButceGirdiHatasi) return reply.code(422).send({ error: 'invalid_budget_input', message: e.message });
+      if (e instanceof BudgetInputError) return reply.code(422).send({ error: 'invalid_budget_input', message: e.message });
       throw e;
     }
   });

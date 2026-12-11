@@ -1,18 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { buildApp } from '../src/api/app.js';
+import { budgetFixtures } from './helpers.js';
 
-const oku = (f: string) => JSON.parse(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8'));
-const tr = oku('ornek_girdi.json');
-const excel = oku('ornek_beklenen_excel.json');
-
-// Same sample budget, in the English API format
-const body = {
-  hotel: { name: tr.otel.ad, year: tr.otel.yil, room_count: tr.otel.oda_sayisi, reporting_currency: tr.otel.raporlama_pb, adr_currency: tr.otel.adr_pb },
-  months: tr.aylar.map((a: any) => ({ open_days: a.acik_gun, closed_room_nights: a.kapali_oda_gecesi, occupancy: a.doluluk, adr: a.adr, other_revenue: a.diger_gelir, fx_rate: a.kur })),
-  channels: tr.kanallar.map((k: any) => ({ name: k.ad, share: k.pay, commission: k.komisyon })),
-  expenses: tr.giderler.map((g: any) => ({ category: g.kategori, behavior: g.davranis === 'sabit' ? 'fixed' : 'variable', currency: g.pb, monthly: g.aylik })),
-};
+const { input: body, expected } = budgetFixtures();
 
 describe('Budget API v1', async () => {
   const app = await buildApp();
@@ -31,7 +21,7 @@ describe('Budget API v1', async () => {
     expect(r.statusCode).toBe(200);
     const j = r.json();
     expect(j.currency).toBe('EUR');
-    expect(j.lines.RES_GROSS_PROFIT.year).toBeCloseTo(excel.brut_kar.yil, 6);
+    expect(j.lines.RES_GROSS_PROFIT.year).toBeCloseTo(expected.lines.RES_GROSS_PROFIT.year!, 6);
     expect(j.lines.KPI_OCCUPANCY.months[0]).toBeNull();
     expect(j.warnings).toEqual([]);
   });
@@ -41,7 +31,7 @@ describe('Budget API v1', async () => {
     bad.months[6].occupancy = 120;
     const r = await app.inject({ method: 'POST', url: '/v1/budgets/calculate', payload: bad });
     expect(r.statusCode).toBe(422);
-    expect(r.json().message).toMatch(/doluluk/);
+    expect(r.json().message).toMatch(/occupancy/);
   });
 
   it('400 when the shape is wrong (11 months)', async () => {
