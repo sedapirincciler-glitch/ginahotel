@@ -47,7 +47,7 @@ export function Team() {
         try {
           const r = await api('POST', `/v1/hotels/${hotelId}/members`, f);
           setLink(r.invite_token ? `${location.origin}/#invite=${r.invite_token}` : null);
-          toast(r.invite_token ? t('team.invitedToast') : t('team.addedToast'));
+          toast(r.email_queued ? t('team.emailedToast', { email: f.email }) : r.invite_token ? t('team.invitedToast') : t('team.addedToast'));
           setF({ name: '', email: '', role: 'staff' }); changed();
         } catch (err) { fail(err); }
       }}>

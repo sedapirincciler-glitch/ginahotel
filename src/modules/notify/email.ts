@@ -1,0 +1,106 @@
+/**
+ * Outgoing email (ADR-012). Messages go through the job queue (ADR-003): queued in the same transaction as the change
+ * that causes them, sent by the worker, retried on transient errors, an alert when they finally fail.
+ *
+ * Rules:
+ *  E-01 Email is on only when EMAIL_PROVIDER is set; then EMAIL_FROM and APP_URL are required (startup fails otherwise).
+ *       Without it the invitation link is shown to the inviter, as before.
+ *  E-02 Secrets in a message (the invitation link) are stored encrypted in the job, never in plain text.
+ *  E-03 Texts come from templates in both languages (ADR-007); the language is the recipient's, else the sender's.
+ *  E-04 The same message is never sent twice (job idempotency key).
+ */
+import type { Db, Tx } from '../../db.js';
+import { decrypt, encrypt } from '../../integration/encryption.js';
+import { enqueue, registerHandler, type Job } from '../../integration/jobs.js';
+import type { EmailProvider } from '../../integration/contracts/email.js';
+
+export type Locale = 'tr' | 'en';
+
+export interface EmailConfig { provider: string; from: string; appUrl: string }
+
+/** E-01 */
+export function emailConfig(env: NodeJS.ProcessEnv = process.env): EmailConfig | null {
+  const provider = env.EMAIL_PROVIDER?.trim();
+  if (!provider) return null;
+  const from = env.EMAIL_FROM?.trim(), appUrl = env.APP_URL?.trim().replace(/\/+$/, '');
+  if (!from || !appUrl) throw new Error('EMAIL_PROVIDER is set: EMAIL_FROM and APP_URL are required too');
+  if (!/^https:\/\//.test(appUrl) && env.NODE_ENV === 'production') throw new Error('APP_URL must be https in production');
+  return { provider, from, appUrl };
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+interface Rendered { subject: string; text: string; html: string }
+type Template = (p: Record<string, string>) => Rendered;
+
+const page = (lines: string[], button?: { href: string; label: string }) =>
+  `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#0e1116;max-width:560px">${lines.map((l) => `<p>${esc(l)}</p>`).join('')}` +
+  (button ? `<p><a href="${esc(button.href)}" style="display:inline-block;background:#1f5eff;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(button.label)}</a></p><p style="font-size:13px;color:#5b6472">${esc(button.href)}</p>` : '') +
+  '</div>';
+
+/** E-03: every template in both languages */
+export const TEMPLATES: Record<string, Record<Locale, Template>> = {
+  invitation: {
+    tr: (p) => ({
+      subject: `${p.hotel} ekibine davet edildiniz`,
+      text: `Merhaba ${p.name},\n\n${p.inviter} sizi GinaHotel'de ${p.hotel} ekibine ekledi.\n\nŞifrenizi belirlemek ve iki adımlı doğrulamayı kurmak için bu bağlantıyı açın (${p.hours} saat geçerli, bir kez kullanılır):\n${p.link}\n\nBu daveti beklemiyorsanız e-postayı yok sayabilirsiniz.`,
+      html: page([`Merhaba ${p.name},`, `${p.inviter} sizi GinaHotel'de ${p.hotel} ekibine ekledi.`, `Şifrenizi belirlemek ve iki adımlı doğrulamayı kurmak için aşağıdaki düğmeye basın. Bağlantı ${p.hours} saat geçerli ve bir kez kullanılır.`],
+        { href: p.link, label: 'Daveti kabul et' }) + page(['Bu daveti beklemiyorsanız e-postayı yok sayabilirsiniz.']),
+    }),
+    en: (p) => ({
+      subject: `You have been invited to the ${p.hotel} team`,
+      text: `Hello ${p.name},\n\n${p.inviter} added you to the ${p.hotel} team on GinaHotel.\n\nOpen this link to set your password and two-step verification (valid for ${p.hours} hours, works once):\n${p.link}\n\nIf you were not expecting this invitation, you can ignore this email.`,
+      html: page([`Hello ${p.name},`, `${p.inviter} added you to the ${p.hotel} team on GinaHotel.`, `Press the button below to set your password and two-step verification. The link is valid for ${p.hours} hours and works once.`],
+        { href: p.link, label: 'Accept the invitation' }) + page(['If you were not expecting this invitation, you can ignore this email.']),
+    }),
+  },
+};
+
+export function render(template: string, locale: Locale, params: Record<string, string>): Rendered {
+  const t = TEMPLATES[template]?.[locale] ?? TEMPLATES[template]?.tr;
+  if (!t) throw new Error(`No email template: ${template}`);
+  return t(params);
+}
+
+export interface QueuedEmail {
+  template: keyof typeof TEMPLATES;
+  locale: Locale;
+  to: { email: string; name?: string };
+  params: Record<string, string>;
+  /** E-02: stored encrypted */
+  secretParams?: Record<string, string>;
+  idempotencyKey: string;
+  hotelId?: string | null;
+}
+
+export async function queueEmail(c: Tx | Db, m: QueuedEmail) {
+  return enqueue(c, {
+    kind: 'email.send', idempotencyKey: `email:${m.idempotencyKey}`, hotelId: m.hotelId ?? null,
+    payload: { template: m.template, locale: m.locale, to: m.to, params: m.params, secret: m.secretParams ? encrypt(m.secretParams) : null },
+  });
+}
+
+/** The worker registers this with the configured provider. */
+export function registerEmailJobs(provider: EmailProvider, cfg: EmailConfig) {
+  registerHandler('email.send', async (job: Job) => {
+    const p = job.payload;
+    const params = { ...p.params, ...(p.secret ? decrypt(p.secret) : {}) };
+    const r = render(p.template, p.locale, params);
+    await provider.send({ to: p.to, from: cfg.from, ...r, idempotencyKey: `job:${job.id}`, tag: p.template });
+  });
+}
+
+/**
+ * The adapter for the configured provider. Postmark / Resend adapters are added here once K-05 is decided;
+ * until then only the fake provider exists, and it is refused in production.
+ */
+export async function emailProvider(cfg: EmailConfig, env: NodeJS.ProcessEnv = process.env): Promise<EmailProvider> {
+  if (cfg.provider === 'fake') {
+    if (env.NODE_ENV === 'production') throw new Error('EMAIL_PROVIDER=fake is not allowed in production');
+    const { fakeEmailProvider, newFakeEmailState } = await import('../../integration/adapters/fake-email.js');
+    const inner = fakeEmailProvider(newFakeEmailState());
+    // Development: the message is logged without its body (the body holds the invitation link)
+    return { provider: 'fake', send: async (m) => { console.log(JSON.stringify({ email: 'fake', to: m.to.email, subject: m.subject })); return inner.send(m); } };
+  }
+  throw new Error(`No email adapter for "${cfg.provider}" yet (decision K-05: Postmark or Resend)`);
+}

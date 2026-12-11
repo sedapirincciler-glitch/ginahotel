@@ -10,6 +10,7 @@ import { storedBudgetRoutes } from './v1/stored-budgets.js';
 import { channelRoutes } from './v1/channels.js';
 import { authRoutes } from './v1/auth.js';
 import { bookingRoutes } from './v1/booking.js';
+import { emailConfig, type EmailConfig } from '../modules/notify/email.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
 import { paymentWebhookRoutes } from './v1/payment-webhooks.js';
@@ -17,6 +18,8 @@ import { handleKnownError } from './guard.js';
 import type { Db } from '../db.js';
 
 export interface AppOptions {
+  /** Outgoing email (ADR-012). Default: from the environment (EMAIL_PROVIDER, EMAIL_FROM, APP_URL); null = off */
+  email?: EmailConfig | null;
   logger?: boolean;
   db?: Db;
   /** Requests per minute per IP. login: login, 2FA and invitation endpoints */
@@ -65,7 +68,7 @@ export async function buildApp(opts: AppOptions = {}) {
   });
   await app.register(budgetRoutes); // no login: nothing is stored, calculation only
   if (opts.db) {
-    await app.register(authRoutes(opts.db, limit.login));
+    await app.register(authRoutes(opts.db, limit.login, opts.email === undefined ? emailConfig() : opts.email));
     await app.register(storedBudgetRoutes(opts.db));
     await app.register(channelRoutes(opts.db)); // own scope: raw body, verified by signature
     await app.register(paymentWebhookRoutes(opts.db)); // own scope: raw body, verified by signature

@@ -12,18 +12,20 @@
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../../db.js';
 import {
-  acceptInvitation, addMember, addMembership, changePassword, completeMfaSetup, hotelsByIds, listMembers, login, logout, ownerCount,
+  DURATION, acceptInvitation, addMember, addMembership, changePassword, completeMfaSetup, hotelsByIds, listMembers, login, logout, ownerCount,
   removeMember, resetMfa, startMfaSetup, verifyMfa, setLocale, LOCALES, type Locale,
 } from '../../modules/auth/repository.js';
 import { canAssignRole, permissionTable, type Role } from '../../modules/auth/permissions.js';
 import { createHotel } from '../../modules/budget/repository.js';
+import { queueEmail, type EmailConfig } from '../../modules/notify/email.js';
+import { createHash } from 'node:crypto';
 import { ApiError, requireHotelPermission, requirePlatformAdmin, requireSession, sessionUser } from '../guard.js';
 
 const tags = ['auth'];
 const str = { type: 'string' } as const;
 const uuid = { type: 'string', format: 'uuid' } as const;
 
-export function authRoutes(db: Db, loginLimit: number) {
+export function authRoutes(db: Db, loginLimit: number, email: EmailConfig | null = null) {
   return async (app: FastifyInstance) => {
     const limited = { rateLimit: { max: loginLimit, timeWindow: '1 minute' } };
 
@@ -126,7 +128,7 @@ export function authRoutes(db: Db, loginLimit: number) {
       });
 
       a.post<{ Params: { hotelId: string }; Body: { email: string; name: string; role: Role } }>('/v1/hotels/:hotelId/members', {
-        schema: { tags: ['members'], security, summary: 'Add a member. New users get an invite token (to be emailed once email is wired)',
+        schema: { tags: ['members'], security, summary: 'Add a member. New users get an invitation: by email when email is configured (ADR-012), otherwise the token is returned once',
           params: { type: 'object', properties: { hotelId: uuid } },
           body: { type: 'object', required: ['email', 'name', 'role'], properties: { email: { type: 'string', format: 'email' }, name: { type: 'string', minLength: 1 }, role: { type: 'string', enum: ['owner', 'staff', 'consultant'] } } } },
       }, async (req, reply) => {
@@ -135,7 +137,18 @@ export function authRoutes(db: Db, loginLimit: number) {
         if (u.isPlatformAdmin && !myRole && !(await hotelsByIds(db, [req.params.hotelId])).length) throw new ApiError(404, 'not_found', 'Not found');
         if (!canAssignRole({ role: myRole, isPlatformAdmin: u.isPlatformAdmin }, req.body.role)) throw new ApiError(403, 'forbidden', 'You may not assign this role');
         const r = await addMember(db, { hotelId: req.params.hotelId, email: req.body.email, name: req.body.name, role: req.body.role, addedBy: u.id });
-        return reply.code(201).send({ user_id: r.userId, role: req.body.role, invite_token: r.invitationToken ?? null });
+        if (r.invitationToken && email) {
+          // ADR-012: the link goes by email (encrypted in the job), not in the response
+          const hotel = (await hotelsByIds(db, [req.params.hotelId]))[0];
+          await queueEmail(db, {
+            template: 'invitation', locale: u.locale, to: { email: req.body.email, name: req.body.name }, hotelId: req.params.hotelId,
+            params: { name: req.body.name, inviter: u.name, hotel: hotel?.name ?? '', hours: String(DURATION.invitationHours) },
+            secretParams: { link: `${email.appUrl}/#invite=${r.invitationToken}` },
+            idempotencyKey: `invite:${r.userId}:${createHash('sha256').update(r.invitationToken).digest('hex').slice(0, 16)}`,
+          });
+          return reply.code(201).send({ user_id: r.userId, role: req.body.role, invite_token: null, email_queued: true });
+        }
+        return reply.code(201).send({ user_id: r.userId, role: req.body.role, invite_token: r.invitationToken ?? null, email_queued: false });
       });
 
       a.delete<{ Params: { hotelId: string; userId: string } }>('/v1/hotels/:hotelId/members/:userId', {

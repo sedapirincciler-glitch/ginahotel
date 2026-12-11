@@ -1,17 +1,20 @@
 /**
  * Background worker: the same image as the web server, started with `npm run worker` (modular monolith, ADR-003).
- * Every 15 seconds: expire booking holds (B-03, B-10), run due integration jobs (refunds, pushes).
+ * Every 15 seconds: expire booking holds (B-03, B-10), run due integration jobs (refunds, pushes, email).
  * Channel inbox processing and ARI pushes are added here when the first real channel manager adapter is connected.
  */
 import { createDb, migrate } from './db.js';
 import { dataRegion } from './config.js';
 import { runDueJobs } from './integration/jobs.js';
 import { expireHolds, registerPaymentJobs } from './modules/booking/engine.js';
+import { emailConfig, emailProvider, registerEmailJobs } from './modules/notify/email.js';
 
 dataRegion(); // R-03
 const db = createDb();
 await migrate(db);
 registerPaymentJobs(db);
+const email = emailConfig(); // ADR-012: off unless EMAIL_PROVIDER is set
+if (email) registerEmailJobs(await emailProvider(email), email);
 
 const INTERVAL_MS = Number(process.env.WORKER_INTERVAL_MS ?? 15_000);
 let stopping = false;

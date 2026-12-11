@@ -21,6 +21,7 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 | Tarayıcı demosu | `web/src/demo/`, `npm run demo:build` | Sunucusuz demo: PostgreSQL tarayıcıda (PGlite), aynı migration'lar ve modüller; kanal simülatörü ve web rezervasyonu. `npm run demo:smoke` Node'da dener |
 | Giriş ekranları (gerçek uygulama) | `web/src/auth/`, `web/src/main.tsx`, `npm run build` | Şifre → doğrulama kodu; ilk girişte 2FA kurulumu (QR), kurtarma kodları; davet kabulü (`#invite=`); çıkış, otel seçimi. API ön yüzü aynı adresten sunar |
 | Performans ve bütçe-gerçekleşen | `src/modules/budget/performance.ts`, `src/api/v1/performance.ts`, `web/src/app/Performance.tsx`, ADR-011 | PMS'ten aylık gerçekleşen ve alınmış, bütçe sapması (fiyat ve hacim etkisi), yıl sonu tahmini; geçen yıldan bütçe önerisi (kaynak etiketli) |
+| Giden e-posta | `src/modules/notify/email.ts`, ADR-012 | İş kuyruğundan gönderim, şifreli davet bağlantısı, TR/EN şablon, yeniden deneme ve uyarı. Sağlayıcı adaptörü K-05 kararını bekliyor; sahte sağlayıcıyla test ediliyor |
 | Otel ekibi ekranı | `web/src/app/Team.tsx` | Üyeler, roller, davet (bağlantı şimdilik elle gönderilir), ekipten çıkarma; personel bu sayfayı görmez |
 | Paketleme | `Dockerfile`, `docs/deploy/README.md` | Her barındırma planında aynı imaj; `/health`, güvenlik başlıkları, düzgün kapanma, kilitli şema güncellemesi |
 | Arayüz dili | `PATCH /v1/me` | Kullanıcı başına `tr` / `en` (ADR-007) |
@@ -60,7 +61,6 @@ Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `DATA_REGION` (`eu
 Bekleyen kararların tam listesi proje dokümanlarında: `claude/Kararlar.md`.
 
 1. Bütçe giriş ekranı: Excel yükleme, form ya da ikisi (K-01). PMS'ten dolan kısım hazır (ADR-011).
-2. **Karar bekleyenler:** barındırma (Plan A / B / B2, ADR-010) → sağlayıcıya özel kurulum dosyası; e-posta sağlayıcısı (Postmark / Resend) → davet e-postası; Channex test hesabı → Channex adaptörü.
-2. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
-3. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
-4. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.
+2. **Karar bekleyenler:** barındırma (Plan A / B / B2, ADR-010) → sağlayıcıya özel kurulum dosyası; e-posta sağlayıcısı (Postmark / Resend) → yalnızca adaptör (katman hazır, ADR-012); Channex test hesabı → Channex adaptörü.
+3. iyzico adaptörü (sandbox): sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
+4. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma (K-01'e bağlı).
