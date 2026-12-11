@@ -13,6 +13,7 @@
  *       (FOL-CHECKOUT-BALANCE) until the balance is settled. A folio at 0 is closed.
  * All functions run inside a hotel transaction (tx), so RLS applies.
  */
+import { onCheckout } from '../tasks/tasks.js';
 import { Decimal } from 'decimal.js';
 import type { Tx } from '../../db.js';
 import { closeFolio, ensureFolio, folioSummary, reverseAccommodation } from '../folio/folio.js';
@@ -228,7 +229,8 @@ export async function autoAssign(c: Tx, hotelId: string, reservationId: string) 
   await lockRoomTypes(c, rooms.map((r) => r.room_type_id));
   for (const rr of rooms) {
     if (!rr.room_type_id) throw new PmsError('invalid_state', 'A room of this reservation is not mapped to a room type');
-    const candidates = (await c.query('select id from room where room_type_id = $1 and hotel_id = $2 and active order by number', [rr.room_type_id, hotelId])).rows;
+    const candidates = (await c.query(`select id from room where room_type_id = $1 and hotel_id = $2 and active
+       order by case hk_status when 'inspected' then 0 when 'clean' then 1 when 'cleaning' then 2 else 3 end, number`, [rr.room_type_id, hotelId])).rows;
     let chosen: string | undefined;
     for (const cand of candidates) if (await roomIsFree(c, cand.id, rr.id, rr.check_in, rr.check_out)) { chosen = cand.id; break; }
     if (!chosen) throw new PmsError('not_available', 'No free room of this type to assign');
@@ -262,6 +264,7 @@ export async function checkOut(c: Tx, hotelId: string, id: string, opts: { force
   // self check-in (ADR-013, C-08): revoke the door code and report KBS check-out, through the job queue
   if ((await c.query('select 1 from checkin where reservation_id = $1', [id])).rowCount)
     await enqueue(c, { kind: 'checkin.checkout', idempotencyKey: `checkin:out:${id}`, hotelId, payload: { reservationId: id } });
+  await onCheckout(c, hotelId, id); // tasks (ADR-015, T-01)
   if (balance.isZero()) await closeFolio(c, folioId, opts.userId);
   else await openAlert(c, { hotelId, rule: 'FOL-CHECKOUT-BALANCE', priority: 'high', key: `checkout_balance:${id}`,
     message: 'A guest checked out with an open folio balance.', reason: { reservationId: id, balance: f.balance, currency: f.currency, userId: opts.userId } });

@@ -287,3 +287,26 @@ ol.how{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14px}
 .card.mod{display:flex;flex-direction:column;gap:8px}.card.mod p{margin:0;line-height:1.45}.card.mod button{align-self:flex-start;margin-top:auto}
 .card.mod.on{border-color:color-mix(in srgb,var(--green) 45%,var(--line))}.card.mod.soon{opacity:.72}
 .mod-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.muted.small,.small.muted{font-size:13px}
+
+/* tasks and housekeeping (ADR-015) */
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px}.seg button{min-height:36px;border-radius:99px}.seg button.on{border-color:var(--blue);color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,transparent)}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0 14px}.filters select{width:auto;min-width:180px}
+.toolbar.end{justify-content:flex-end;margin-top:14px}.toolbar.wrap{margin:10px 0 14px}
+label.check{display:flex;gap:8px;align-items:center;font-size:14px}label.check input{width:20px;height:20px;min-height:0}
+.room-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:14px}
+.room-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);min-height:150px;font:inherit;color:inherit;cursor:pointer}
+.room-card:hover{border-color:var(--blue)}.room-card.risk{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}.room-card.closed{opacity:.6}
+.rc-top{display:flex;gap:8px;align-items:baseline;width:100%}.rc-top b{font-size:22px}.rc-top .chip{margin-left:auto}
+.rc-lines{display:grid;gap:2px;font-size:13.5px}.rc-tasks{list-style:none;margin:0;padding:0;font-size:12.5px;display:grid;gap:2px;color:light-dark(#8a5a00,var(--amber))}
+.rc-tasks li.late{color:var(--red);font-weight:700}.rc-risk{font-style:normal;font-size:12.5px;font-weight:700;color:var(--red)}
+ul.task-list{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:6px}
+ul.task-cards{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.task-card{display:flex;align-items:stretch;gap:8px;border:1.5px solid var(--line);border-radius:14px;padding:6px}
+.task-card.late{border-color:color-mix(in srgb,var(--red) 55%,var(--line))}
+.tc-main{flex:1;min-width:0;display:grid;gap:4px;text-align:left;border:0;background:none;padding:6px 8px;font:inherit;color:inherit;cursor:pointer}
+.tc-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tc-note{font-size:13.5px;color:var(--mute);white-space:pre-line}
+.tc-act{align-self:center;min-height:48px;min-width:84px;border-radius:12px;font-weight:700}
+details.settings{margin-top:20px}details.settings summary{cursor:pointer;font-weight:700}details.settings .form-grid{margin-top:12px}
+.g-card textarea{width:100%;font:inherit;border:1.5px solid #e3e7ee;border-radius:10px;padding:10px}
+@media (max-width:640px){.task-card{flex-wrap:wrap}.tc-act{flex:1}.room-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:640px){.kpi-row{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:10px 12px}.kpi b{font-size:20px}}

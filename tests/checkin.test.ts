@@ -196,6 +196,24 @@ describe('door code, first entry and KBS (C-06..C-09)', () => {
     expect(S.kbs.reports.filter((r) => r.kind === 'out' && r.guest.familyName === 'Test')).toHaveLength(1);
   });
 
+  it('T-06: the code waits while the room is not clean; it goes once the room is clean', async () => {
+    await q(`update room set hk_status = 'dirty' where hotel_id = $1`, [hotel]);
+    const res = await reservation('Dirty Room', 1, -1, 3); // arrived yesterday: the code is due now
+    const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);
+    const sent = S.msg.sent.length;
+    await verify(t, 1, 'approved', 'Dirty', 'Room');
+    const id = await checkinOf(res);
+    expect((await detail(id)).status).toBe('approved');
+    expect(S.msg.sent.length).toBe(sent);
+    expect((await q(`select status from alert where dedupe_key = $1`, [`chk_notready:${id}`])).rows[0].status).toBe('open');
+    const roomId = (await q('select room_id from reservation_room where reservation_id = $1', [res])).rows[0].room_id;
+    expect((await call('PATCH', H(`/housekeeping/rooms/${roomId}`), staff, { hk_status: 'clean' })).statusCode).toBe(200);
+    expect((await detail(id)).status).toBe('pin_ready');
+    expect(S.msg.sent.at(-1)?.template).toBe('door_code');
+    expect((await q(`select status from alert where dedupe_key = $1`, [`chk_notready:${id}`])).rows[0].status).toBe('closed');
+    await q(`update room set hk_status = 'clean' where hotel_id = $1`, [hotel]);
+  });
+
   it('no code before everyone is approved', async () => {
     const res = await reservation('Half Done', 2, 0, 1);
     const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);

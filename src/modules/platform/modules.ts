@@ -27,7 +27,7 @@ export const CATALOG: ModuleInfo[] = [
   { key: 'pms', status: 'available', requires: [] },
   { key: 'distribution', status: 'available', requires: ['pms'] },
   { key: 'self_checkin', status: 'available', requires: ['pms'] },
-  { key: 'tasks', status: 'soon', requires: ['pms'] },
+  { key: 'tasks', status: 'available', requires: ['pms'] },
   { key: 'website', status: 'soon', requires: [] },
   { key: 'guest_chat', status: 'soon', requires: [] },
   { key: 'voice', status: 'soon', requires: [] },
@@ -89,8 +89,10 @@ const ROUTE_MODULE: [RegExp, ModuleKey][] = [
   [/^\/v1\/hotels\/:hotelId\/reservations\/:id\/checkin-link$/, 'self_checkin'],
   [/^\/v1\/hotels\/:hotelId\/reservations(\/.*)?$/, 'pms'],
   [/^\/v1\/hotels\/:hotelId\/checkins(\/.*)?$/, 'self_checkin'],
+  [/^\/v1\/checkin\/:token\/requests$/, 'tasks'],
   [/^\/v1\/checkin\/:token(\/.*)?$/, 'self_checkin'],
   [/^\/v1\/booking\//, 'distribution'],
+  [/^\/v1\/hotels\/:hotelId\/(tasks|task-measures|task-people|room-board|housekeeping)(\/.*)?$/, 'tasks'],
 ];
 export function moduleForRoute(pattern: string): ModuleKey | null {
   for (const [re, m] of ROUTE_MODULE) if (re.test(pattern)) return m;

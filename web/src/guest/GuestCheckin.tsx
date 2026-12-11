@@ -85,6 +85,7 @@ export function GuestCheckin({ api, token, locale: initial, provider, onCheckout
           {guests.some((g) => g.status === 'manual_review') && <p className="g-warn">{t('g.review')}</p>}
           {!v.door && (next ? <button className="g-btn" disabled={busy} onClick={() => startGuest(next.ordinal)}>{t('g.verifyGuest', { n: next.ordinal })}</button>
             : allDone ? <button className="g-btn" onClick={() => setStep('arrival')}>{v.arrival_window ? t('g.changeArrival') : t('g.continue')}</button> : null)}
+          {v.door && <GuestRequest api={api} token={token} t={t} />}
           <p className="g-muted small">{t('g.privacyShort')}</p>
         </div>
       )}
@@ -158,4 +159,34 @@ function Header({ t, locale, setLocale, hotel }: { t: (k: string) => string; loc
 /** Production stand-in until the identity provider's web SDK is wired (it would mount here with the client token) */
 export function ProviderSdkPlaceholder({ locale, onDone }: ProviderProps) {
   return <div className="g-body"><h1>{translate(locale, 'g.sdkTitle')}</h1><p>{translate(locale, 'g.sdkHint')}</p><button className="g-btn" onClick={onDone}>{translate(locale, 'g.back')}</button></div>;
+}
+
+/** T-05: the guest asks for something or reports a problem; it becomes a task for the hotel */
+function GuestRequest({ api, token, t }: { api: Api; token: string; t: (k: string, p?: Record<string, unknown>) => string }) {
+  const [cat, setCat] = useState<'request' | 'issue'>('request');
+  const [text, setText] = useState('');
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+  const send = async () => {
+    setBusy(true); setErr(false);
+    try { await api('POST', `/v1/checkin/${token}/requests`, { text: text.trim(), category: cat }); setSent(true); setText(''); }
+    catch { setErr(true); } finally { setBusy(false); }
+  };
+  return (
+    <div className="g-card">
+      <b>{t('g.req.title')}</b>
+      {sent ? <p>{t('g.req.sent')}</p> : (
+        <>
+          <div className="g-seg">
+            {(['request', 'issue'] as const).map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{t(`g.req.${c}`)}</button>)}
+          </div>
+          <textarea rows={3} value={text} maxLength={1000} placeholder={t(cat === 'issue' ? 'g.req.issueHint' : 'g.req.requestHint')} onChange={(e) => setText(e.target.value)} />
+          {err && <p className="g-err">{t('g.req.failed')}</p>}
+          <button className="g-btn" disabled={busy || text.trim().length < 3} onClick={send}>{t('g.req.send')}</button>
+        </>
+      )}
+      {sent && <button className="g-link" onClick={() => setSent(false)}>{t('g.req.another')}</button>}
+    </div>
+  );
 }

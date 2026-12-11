@@ -275,6 +275,14 @@ export async function issuePinIfDue(db: Db, hotelId: string, checkinId: string, 
     const room = (await c.query(`select rr.room_id, ro.number, ld.device_ref from reservation_room rr left join room ro on ro.id = rr.room_id
       left join lock_device ld on ld.room_id = rr.room_id where rr.reservation_id = $1 order by rr.id limit 1`, [ck.reservation_id])).rows[0];
     if (!room?.room_id) { await openAlert(c, { hotelId, rule: 'CHK-NO-ROOM', priority: 'high', key: `chk_noroom:${checkinId}`, message: 'No free room to assign for a self check-in guest.', reason: { checkinId } }); return null; }
+    // T-06 (K-26 proposal): no code for a room that is not ready, unless the desk sends it anyway
+    const hk = (await c.query(`select ro.hk_status, h.pin_requires_clean, exists (select 1 from hotel_module m where m.hotel_id = h.id and m.module = 'tasks') tasks
+      from room ro join hotel h on h.id = ro.hotel_id where ro.id = $1`, [room.room_id])).rows[0];
+    if (!opts.force && hk.tasks && hk.pin_requires_clean && hk.hk_status !== 'clean' && hk.hk_status !== 'inspected') {
+      await openAlert(c, { hotelId, rule: 'CHK-ROOM-NOT-READY', priority: 'high', key: `chk_notready:${checkinId}`,
+        message: 'The door code waits: the room is not clean yet. It goes once the room is clean.', reason: { checkinId, room: room.number, hk: hk.hk_status } });
+      return null;
+    }
     if (!lock || !room.device_ref) { await openAlert(c, { hotelId, rule: 'CHK-NO-LOCK', priority: 'high', key: `chk_nolock:${checkinId}`, message: 'The room has no door lock connected; give the guest a key.', reason: { checkinId, room: room.number } }); return null; }
     return { ...ck, room };
   });
@@ -302,6 +310,20 @@ export async function issuePinIfDue(db: Db, hotelId: string, checkinId: string, 
     });
     return false;
   }
+}
+
+/** T-06: a room became clean: send the codes that were waiting for it */
+export async function issuePinsForRoom(db: Db, hotelId: string, roomId: string) {
+  const ids = (await tx(db, [hotelId], (c) => c.query(`select ck.id from checkin ck join reservation_room rr on rr.reservation_id = ck.reservation_id
+    where ck.hotel_id = $1 and rr.room_id = $2 and ck.status = 'approved' and ck.pin_code_ref is null`, [hotelId, roomId]))).rows;
+  let n = 0;
+  for (const r of ids) {
+    if (await issuePinIfDue(db, hotelId, r.id)) {
+      n++;
+      await tx(db, [hotelId], (c) => c.query(`update alert set status = 'closed' where hotel_id = $1 and dedupe_key = $2`, [hotelId, `chk_notready:${r.id}`]));
+    }
+  }
+  return n;
 }
 
 /** The desk resends the code message (the code is decrypted only for this) */

@@ -27,6 +27,8 @@ import { budgetSuggestion, budgetVariance, performance } from '../../../src/modu
 import { approve, BudgetError, createBudget, getBudget, listBudgets, openRevision, updateDraft } from '../../../src/modules/budget/repository.js';
 import { BudgetInputError } from '../../../src/modules/budget/types.js';
 import { listModules, moduleGate, ModuleError, setModule } from '../../../src/modules/platform/modules.js';
+import * as tk from '../../../src/modules/tasks/tasks.js';
+import { createHash } from 'node:crypto';
 import { calculateBudget } from '../../../src/api/v1/budgets.js';
 
 export interface DemoContext {
@@ -97,6 +99,27 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // tasks and housekeeping (ADR-015)
+  ['GET', '/v1/hotels/:hotelId/room-board', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => tk.roomBoard(c, h, q.date))],
+  ['PATCH', '/v1/hotels/:hotelId/housekeeping/rooms/:roomId', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => tk.setRoomStatus(c, h, p.roomId, b, ctx.user.id)); if (r.ready) await ck.issuePinsForRoom(ctx.db, H(ctx, p), r.ready); return { ok: true }; }],
+  ['GET', '/v1/hotels/:hotelId/tasks', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ tasks: await tk.listTasks(c, h, { status: q.status as any, assignee: q.assignee, roomId: q.room_id, date: q.date }) }))],
+  ['POST', '/v1/hotels/:hotelId/tasks', async (ctx, p, b) => ({ id: await inHotel(ctx, p, (c, h) => tk.createTask(c, h, b, ctx.user.id)) })],
+  ['POST', '/v1/hotels/:hotelId/tasks/generate', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ created: await tk.generateDaily(c, h) }))],
+  ['GET', '/v1/hotels/:hotelId/tasks/:id', (ctx, p) => inHotel(ctx, p, (c, h) => tk.taskDetail(c, h, p.id))],
+  ['POST', '/v1/hotels/:hotelId/tasks/:id/actions', async (ctx, p, b) => {
+    const r = await inHotel(ctx, p, (c, h) => tk.actOnTask(c, h, p.id, b.action, ctx.user.id, b.action === 'assign' ? b.assigned_to ?? null : undefined));
+    if (r.ready) await ck.issuePinsForRoom(ctx.db, H(ctx, p), r.ready);
+    return inHotel(ctx, p, (c, h) => tk.taskDetail(c, h, p.id));
+  }],
+  ['GET', '/v1/hotels/:hotelId/task-measures', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => tk.measures(c, h, q.from, q.to))],
+  ['GET', '/v1/hotels/:hotelId/task-people', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ people: (await c.query(`select u.id, u.name, m.role from membership m join app_user u on u.id = m.user_id where m.hotel_id = $1 order by u.name`, [h])).rows }))],
+  ['GET', '/v1/hotels/:hotelId/housekeeping/settings', (ctx, p) => inHotel(ctx, p, async (c, h) => (await c.query('select hk_stayover_days stayover_days, hk_request_minutes request_minutes, pin_requires_clean from hotel where id = $1', [h])).rows[0])],
+  ['PUT', '/v1/hotels/:hotelId/housekeeping/settings', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await c.query('update hotel set hk_stayover_days = $2, hk_request_minutes = $3, pin_requires_clean = $4 where id = $1', [h, b.stayover_days, b.request_minutes, b.pin_requires_clean]); return b; })],
+  ['POST', '/v1/checkin/:token/requests', async (ctx, p, b) => {
+    const row = (await ctx.db.query('select hotel_id, reservation_id from checkin where token_hash = $1', [createHash('sha256').update(p.token).digest('hex')])).rows[0];
+    if (!row) throw new ck.CheckinError('not_found', 'Not found');
+    return { id: await tx(ctx.db, [row.hotel_id], (c) => tk.guestRequest(c, row.hotel_id, row.reservation_id, b.text, b.category)) };
+  }],
   // self check-in (ADR-013): staff
   ['GET', '/v1/hotels/:hotelId/checkins', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ arrivals: await ck.listArrivals(c, h, q.date) }))],
   ['GET', '/v1/hotels/:hotelId/checkins/:id', (ctx, p) => inHotel(ctx, p, (c, h) => ck.checkinDetail(c, h, p.id))],
@@ -208,7 +231,7 @@ const routes: [string, string, Handler][] = [
   ['GET', '/demo/phone', async (ctx) => ({ messages: [...ctx.ci.messaging.sent].reverse().map((m) => ({ at: m.at, channel: m.channel, template: m.template, text: m.text })),
     kbs: ctx.ci.kbs.reports.map((r) => ({ kind: r.kind, name: `${r.guest.givenName} ${r.guest.familyName}`, room: r.roomNo, at: r.at })),
     locks: [...ctx.ci.lock.devices.values()].map((d) => ({ device: d.deviceRef, online: d.online })) })],
-  ['POST', '/demo/run-jobs', async (ctx) => ({ ...(await runDueJobs(ctx.db)), pins: await ck.issueDuePins(ctx.db) })],
+  ['POST', '/demo/run-jobs', async (ctx) => ({ ...(await runDueJobs(ctx.db)), pins: await ck.issueDuePins(ctx.db), tasks: await tk.runTaskJobs(ctx.db) })],
 ];
 
 /** What a real channel manager does: sends a signed webhook. Here it goes through the real ingest path. */
@@ -256,10 +279,11 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
         const gate = await moduleGate(ctx.db, pattern, params, pub ? undefined : () => true);
         if (gate) return gate;
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
-        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link)$/.test(u.pathname) ? 201 : 200, body: r };
+        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link|tasks|requests)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof tk.TaskError) return { status: ({ not_found: 404, invalid_state: 409, invalid_request: 422 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof ModuleError) return { status: e.code === 'unknown_module' ? 404 : 409, body: { error: `module_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof BudgetInputError) return { status: 422, body: { error: 'invalid_budget_input', message: e.message, params: {} } };
         if (e instanceof BudgetError) return { status: e.code === 'not_found' ? 404 : 409, body: { error: e.code === 'locked' ? 'budget_locked' : e.code, message: e.message, params: {} } };

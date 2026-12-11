@@ -18,6 +18,7 @@ import { pgliteDb, migrateInBrowser } from './pglite-db.js';
 import { handle, type DemoContext } from './server.js';
 import { seedHistory } from './history.js';
 import * as ck from '../../../src/modules/checkin/checkin.js';
+import * as tk from '../../../src/modules/tasks/tasks.js';
 import { fakeIdentity, fakeKbs, fakeLock, fakeMessaging, newFakeIdentityState, newFakeKbsState, newFakeLockState, newFakeMessagingState, completeFakeIdentity } from '../../../src/integration/adapters/fake-checkin.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 
@@ -203,6 +204,46 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   { // Olivia (tomorrow): the face did not match three times: the owner decides
     const l = await ck.sendLink(db, hotelId, await byName('Olivia Brown'), ctx.ci.baseUrl);
     for (let i = 0; i < 3; i++) await verify(tokenOf(l.link), 1, 'low_face_match', 'Olivia', 'Brown');
+  }
+  // tasks and housekeeping (ADR-015): two staff members, today's work, and last week's history for the measures
+  {
+    const member = async (email: string, name: string) => {
+      const id = (await db.query(`insert into app_user (email, name, totp_enabled) values ($1, $2, true) returning id`, [email, name])).rows[0].id as string;
+      await db.query(`insert into membership (user_id, hotel_id, role) values ($1, $2, 'staff')`, [id, hotelId]);
+      return id;
+    };
+    const ayse = await member('ayse@demo.ginahotel.com', 'Ayşe Yıldız');
+    const mehmet = await member('mehmet@demo.ginahotel.com', 'Mehmet Kaya');
+    await db.query('update hotel set hk_stayover_days = 2 where id = $1', [hotelId]);
+    const elif = await byName('Elif Arslan');
+    await tx(db, [hotelId], async (c) => {
+      const rid = async (no: string) => (await c.query('select id from room where number = $1 and hotel_id = $2', [no, hotelId])).rows[0].id as string;
+      const at = (days: number, hm: string) => `${addDays(today, days)} ${hm}:00+03`;
+      // 203: the previous guest left early; Ayşe is cleaning it for Emma, who arrives today
+      await c.query(`update room set hk_status = 'cleaning', hk_updated_at = now() where id = $1`, [await rid('203')]);
+      const t1 = await tk.createTask(c, hotelId, { kind: 'checkout_clean', title: 'Oda 203', room_id: await rid('203'), priority: 'high', assigned_to: ayse, due_at: at(0, '14:00') }, null);
+      await c.query(`update task set status = 'in_progress', source = 'auto', started_at = now() - interval '25 minutes' where id = $1`, [t1]);
+      // 104: dusty after a quiet week; a touch-up before Olivia tomorrow
+      await c.query(`update room set hk_status = 'dirty', hk_updated_at = now() where id = $1`, [await rid('104')]);
+      await tk.createTask(c, hotelId, { kind: 'touch_up', title: 'Yarın giriş var, toz alınacak', room_id: await rid('104'), assigned_to: ayse, due_at: at(1, '12:00') }, null);
+      // repairs: one overdue, one waiting for a person
+      await tk.createTask(c, hotelId, { kind: 'maintenance', title: 'Klima su damlatıyor', note: 'Misafir sabah bildirdi; kova kondu.', room_id: await rid('202'), priority: 'urgent', assigned_to: mehmet, due_at: at(0, '09:30') }, null);
+      await tk.createTask(c, hotelId, { kind: 'maintenance', title: 'Duş bataryası gevşek', room_id: await rid('302'), assigned_to: null }, null);
+      await tk.guestRequest(c, hotelId, elif, 'İki havlu daha rica ediyorum, bir de ütü var mı?', 'request');
+      await tk.generateDaily(c, hotelId);
+      // last week: finished cleanings and repairs (for the measures)
+      const rooms = ['101', '102', '103', '201', '202', '203', '204', '301', '302'];
+      for (let d = 1; d <= 7; d++) for (let i = 0; i < 3; i++) {
+        const no = rooms[(d * 3 + i) % rooms.length];
+        const start = 9 * 60 + 40 * i + d * 3, mins = 22 + ((d * 7 + i * 11) % 18) + (no.startsWith('3') ? 12 : 0);
+        const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        await c.query(`insert into task (hotel_id, room_id, kind, title, status, source, for_date, created_at, started_at, done_at, done_by, assigned_to)
+          values ($1,$2,'checkout_clean',$3,'done','auto',$4::date,$5,$6,$7,$8,$8)`,
+          [hotelId, await rid(no), `Oda ${no}`, addDays(today, -d), at(-d, hm(start - 30)), at(-d, hm(start)), at(-d, hm(start + mins)), i === 2 ? mehmet : ayse]);
+      }
+      await c.query(`insert into task (hotel_id, room_id, kind, title, status, source, for_date, created_at, started_at, done_at, done_by, assigned_to)
+        values ($1,$2,'maintenance','Duş gideri yavaş akıyor','done','staff',$3::date,$4,$5,$6,$7,$7)`, [hotelId, await rid('302'), addDays(today, -12), at(-12, '10:00'), at(-12, '10:30'), at(-12, '11:40'), mehmet]);
+    });
   }
   // the phone shows only what happens from now on
   ci.messaging.sent.length = 0;

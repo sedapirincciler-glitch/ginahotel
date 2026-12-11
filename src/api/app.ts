@@ -13,6 +13,7 @@ import { bookingRoutes } from './v1/booking.js';
 import { emailConfig, type EmailConfig } from '../modules/notify/email.js';
 import { checkinRoutes } from './v1/checkin.js';
 import { moduleRoutes } from './v1/modules.js';
+import { taskRoutes } from './v1/tasks.js';
 import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
@@ -89,6 +90,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(pmsRoutes(opts.db));
     await app.register(performanceRoutes(opts.db));
     await app.register(checkinRoutes(opts.db));
+    await app.register(taskRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

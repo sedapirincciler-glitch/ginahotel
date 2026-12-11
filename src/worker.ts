@@ -9,6 +9,7 @@ import { runDueJobs } from './integration/jobs.js';
 import { expireHolds, registerPaymentJobs } from './modules/booking/engine.js';
 import { emailConfig, emailProvider, registerEmailJobs } from './modules/notify/email.js';
 import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js';
+import { runTaskJobs } from './modules/tasks/tasks.js';
 
 dataRegion(); // R-03
 const db = createDb();
@@ -27,7 +28,8 @@ while (!stopping) {
     const expired = await expireHolds(db);
     const pins = await issueDuePins(db); // ADR-013 C-06: door codes due at 14:00 on the arrival day
     const jobs = await runDueJobs(db);
-    if (expired || pins || jobs.done || jobs.retry || jobs.failed) console.log(JSON.stringify({ at: new Date().toISOString(), expired, pins, jobs }));
+    const tasks = await runTaskJobs(db); // ADR-015 T-02, T-05
+    if (expired || pins || jobs.done || jobs.retry || jobs.failed || tasks.created || tasks.overdue) console.log(JSON.stringify({ at: new Date().toISOString(), expired, pins, jobs, tasks }));
   } catch (e) {
     console.error('worker tick failed', e); // the next tick tries again; nothing is lost (state is in the database)
   }

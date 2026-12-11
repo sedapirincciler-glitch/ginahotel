@@ -9,4 +9,5 @@ import m7 from '../../../db/migrations/007_data_region.sql';
 import m8 from '../../../db/migrations/008_folio_text_codes.sql';
 import m9 from '../../../db/migrations/009_self_checkin.sql';
 import m10 from '../../../db/migrations/010_modules.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10]];
+import m11 from '../../../db/migrations/011_tasks.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11]];
