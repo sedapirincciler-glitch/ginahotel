@@ -19,6 +19,8 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 | PMS kurulumu ve resepsiyon | `src/modules/pms/setup.ts`, `operations.ts`, `src/api/v1/pms.ts`, ADR-009 | Oda tipi, oda, fiyat planı, tarih aralığına toplu fiyat/kısıt (hafta günü seçimiyle), arızalı oda; takvim, liste, elle rezervasyon, oda atama, check-in/out, iptal |
 | PMS ön yüzü (TR/EN) | `web/src/app/` | Takvim, rezervasyonlar, rezervasyon + folyo, yeni rezervasyon, fiyat ve kısıtlar, odalar ve planlar, uyarılar. React; metinler `web/src/i18n.ts` |
 | Tarayıcı demosu | `web/src/demo/`, `npm run demo:build` | Sunucusuz demo: PostgreSQL tarayıcıda (PGlite), aynı migration'lar ve modüller; kanal simülatörü ve web rezervasyonu. `npm run demo:smoke` Node'da dener |
+| Giriş ekranları (gerçek uygulama) | `web/src/auth/`, `web/src/main.tsx`, `npm run build` | Şifre → doğrulama kodu; ilk girişte 2FA kurulumu (QR), kurtarma kodları; davet kabulü (`#invite=`); çıkış, otel seçimi. API ön yüzü aynı adresten sunar |
+| Paketleme | `Dockerfile`, `docs/deploy/README.md` | Her barındırma planında aynı imaj; `/health`, güvenlik başlıkları, düzgün kapanma, kilitli şema güncellemesi |
 | Arayüz dili | `PATCH /v1/me` | Kullanıcı başına `tr` / `en` (ADR-007) |
 | Worker | `src/worker.ts` (`npm run worker`) | 15 sn'de bir: süresi dolan tutmalar, entegrasyon işleri (iade vb.) |
 | Entegrasyon katmanı | `src/integration/`, ADR-003 | Şifreli bağlantılar, gelen kutusu, iş kuyruğu, hata sınıfları, çağrı kaydı, sağlık; sözleşmeler `src/integration/contracts/` |
@@ -32,6 +34,7 @@ export DATABASE_URL=postgres://gina:gina@localhost/gina
 npm test          # motor + API + veritabanı testleri (geçici test veritabanı açar)
 npm run dev       # http://localhost:3000/docs
 npm run worker    # arka plan işleri (aynı kod, ayrı süreç)
+npm run build     # canlı için: dist/ (sunucu, worker) + web/dist-app (ön yüz)
 
 # İlk GinaHotel yöneticisi (şifre ortam değişkeninde, kabuk geçmişine düşmesin)
 ADMIN_PASSWORD='...' npm run admin:create -- cenk@ginahotel.com "Cenk"
@@ -52,7 +55,7 @@ Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `DATA_REGION` (`eu
 
 ## Sıradaki
 
-1. Gerçek sunucuya bağlanan sürüm: giriş + 2FA kurulumu ekranı (ön yüz aynı, yalnızca API istemcisi değişir), bütçe ekranı.
+1. Bütçe ekranı; otel ekibi yönetimi ekranı (davet, roller).
 2. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
 3. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
 4. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.

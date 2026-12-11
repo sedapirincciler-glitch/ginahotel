@@ -273,7 +273,7 @@ async function applyPaymentEvent(db: Db, conn: { id: string; hotel_id: string; d
       confirm = free >= 1; // an expired hold no longer counts in available_rooms, so it needs a free room
     }
     const folioId = await ensureFolio(c, conn.hotel_id, res.id);
-    await postLine(c, { hotelId: conn.hotel_id, folioId, kind: 'payment', description: `Online payment (${p.purpose})`, amount: new Decimal(p.amount).toFixed(2),
+    await postLine(c, { hotelId: conn.hotel_id, folioId, kind: 'payment', description: `Online payment (${p.purpose})`, textCode: 'online_payment', textParams: { purpose: p.purpose }, amount: new Decimal(p.amount).toFixed(2),
       currency: p.currency, method: 'online', paymentId: p.id, idempotencyKey: `payment:${p.id}:${truth.status}` });
     if (confirm) {
       const full = new Decimal(p.amount).gte((await c.query('select total from reservation where id = $1', [res.id])).rows[0].total);
@@ -326,7 +326,7 @@ export function registerPaymentJobs(db: Db) {
     await tx(db, [p.hotel_id], async (c) => {
       await c.query('update payment set status = $2, updated_at = now() where id = $1', [p.id, result.status]);
       const folioId = await ensureFolio(c, p.hotel_id, p.reservation_id);
-      await postLine(c, { hotelId: p.hotel_id, folioId, kind: 'refund', description: `Refund of online payment (${p.purpose})`,
+      await postLine(c, { hotelId: p.hotel_id, folioId, kind: 'refund', description: `Refund of online payment (${p.purpose})`, textCode: 'online_refund', textParams: { purpose: p.purpose },
         amount: new Decimal(result.refundedAmount?.amount ?? p.amount).toFixed(2), currency: p.currency, paymentId: p.id, idempotencyKey: `refund:${p.id}` });
       await c.query(`update reservation set payment_status = 'refunded', updated_at = now() where id = $1 and status <> 'confirmed'`, [p.reservation_id]);
     });

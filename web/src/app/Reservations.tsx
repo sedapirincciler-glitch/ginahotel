@@ -155,17 +155,16 @@ export function ReservationDrawer({ id, onClose }: { id: string; onClose: () => 
   );
 }
 
-/** Server-written line texts are English (ADR-007 follow-up: store a code); shown in the user's language here */
-function describe(d: string, t: (k: string) => string): string {
-  let m = /^Reversal: (.*) \((.*)\)$/.exec(d);
-  if (m) return `${t('folio.reversal')}: ${describe(m[1], t)} (${m[2]})`;
-  m = /^Accommodation \d{4}-\d{2}-\d{2} · (.*)$/.exec(d);
-  if (m) return `${t('folio.accommodation')} · ${m[1]}`;
-  m = /^Online payment \((\w+)\)$/.exec(d);
-  if (m) return `${t('folio.onlinePayment')} (${t(`folio.purpose.${m[1]}`)})`;
-  m = /^Refund of online payment \((\w+)\)$/.exec(d);
-  if (m) return `${t('folio.refundOnline')} (${t(`folio.purpose.${m[1]}`)})`;
-  return d;
+/** System lines carry a text code + parameters (ADR-007); manual lines show what the desk typed */
+export function describeLine(l: { text_code?: string | null; text_params?: any; description: string }, t: (k: string) => string): string {
+  const p = l.text_params ?? {};
+  switch (l.text_code) {
+    case 'accommodation': return [t('folio.accommodation'), p.roomType, p.ratePlan].filter(Boolean).join(' · ');
+    case 'online_payment': return `${t('folio.onlinePayment')} (${t(`folio.purpose.${p.purpose}`)})`;
+    case 'online_refund': return `${t('folio.refundOnline')} (${t(`folio.purpose.${p.purpose}`)})`;
+    case 'reversal': return `${t('folio.reversal')}: ${describeLine({ text_code: p.of?.code, text_params: p.of?.params, description: p.of?.description ?? '' }, t)} (${p.reason})`;
+    default: return l.description;
+  }
 }
 
 function Folio({ folio, base }: { folio: any; base: string }) {
@@ -193,7 +192,7 @@ function Folio({ folio, base }: { folio: any; base: string }) {
           {folio.lines.map((l: any) => (
             <tr key={l.id} className={(l.reverses_line_id ? 'rev' : '') + (l.reversed_by ? ' was-rev' : '')}>
               <td><small>{l.service_date ? dateLabel(l.service_date, locale) : timeLabel(l.posted_at, locale)}</small></td>
-              <td>{describe(l.description, t)}{l.method && <small> · {t(`folio.method.${l.method}`)}</small>}</td>
+              <td>{describeLine(l, t)}{l.method && <small> · {t(`folio.method.${l.method}`)}</small>}</td>
               <td className="num">{money(l.amount, c, locale)}</td>
               <td>{open && !l.reverses_line_id && !l.reversed_by && <button className="link" onClick={() => { setReversing(l.id); setWhy(''); }}>{t('folio.reverse')}</button>}
                 {l.reversed_by && <small>{t('folio.reversed')}</small>}</td>

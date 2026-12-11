@@ -1,0 +1,69 @@
+/**
+ * Real app entry: the same screens as the demo, talking to the real API on the same address (app. and api. point to one service).
+ * Invitation links: https://app.ginahotel.com/#invite=<token> (the token stays in the browser; a # part is never sent to a server).
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { httpTransport, makeApiWith401 } from './api.js';
+import { App } from './app/App.js';
+import { AuthScreen } from './auth/Auth.js';
+import { translate, type Locale } from './i18n.js';
+import { localToday } from './app/util.js';
+
+const TOKEN = 'gina.session';
+const store = {
+  get: () => { try { return sessionStorage.getItem(TOKEN); } catch { return null; } },
+  set: (v: string | null) => { try { v ? sessionStorage.setItem(TOKEN, v) : sessionStorage.removeItem(TOKEN); } catch { /* storage off */ } },
+};
+let memoryToken: string | null = store.get();
+
+function Root() {
+  const [locale, setLocaleState] = useState<Locale>(() => { try { const l = localStorage.getItem('gina.locale'); return l === 'en' ? 'en' : 'tr'; } catch { return 'tr'; } });
+  const [token, setToken] = useState<string | null>(memoryToken);
+  const [me, setMe] = useState<any>(null);
+  const [hotelId, setHotelId] = useState<string | null>(() => { try { return localStorage.getItem('gina.hotel'); } catch { return null; } });
+  const [notice, setNotice] = useState<string | undefined>();
+  const invite = /^#invite=([\w-]+)$/.exec(location.hash)?.[1];
+
+  const signOut = useCallback((why?: string) => { memoryToken = null; store.set(null); setToken(null); setMe(null); setNotice(why); }, []);
+  const [api] = useState(() => makeApiWith401(httpTransport('', () => memoryToken), () => signOut(translate(locale, 'auth.sessionEnded'))));
+  const setLocale = (l: Locale) => { setLocaleState(l); try { localStorage.setItem('gina.locale', l); } catch { /* storage off */ } };
+
+  useEffect(() => {
+    if (!token) return;
+    api('GET', '/v1/me').then((m) => {
+      setMe(m);
+      if (m.locale === 'tr' || m.locale === 'en') setLocale(m.locale);
+      const ids = m.memberships.map((x: any) => x.hotel_id);
+      if (!hotelId || !ids.includes(hotelId)) setHotelId(ids.length === 1 ? ids[0] : null);
+    }).catch(() => {});
+  }, [token]);
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  useEffect(() => { if (hotelId) try { localStorage.setItem('gina.hotel', hotelId); } catch { /* storage off */ } }, [hotelId]);
+
+  if (!token || (invite && !me)) {
+    return <AuthScreen api={api} locale={locale} setLocale={setLocale} inviteToken={token ? undefined : invite} notice={notice}
+      onSignedIn={(tk) => { memoryToken = tk; store.set(tk); setNotice(undefined); setToken(tk); }} />;
+  }
+  if (!me) return <div className="auth"><p>{translate(locale, 'common.loading')}</p></div>;
+  const t = (k: string) => translate(locale, k);
+  if (!hotelId) {
+    return (
+      <div className="auth"><div className="auth-card">
+        <h1>{t('auth.chooseHotel')}</h1>
+        {me.memberships.length === 0 ? <p className="note">{t('auth.noHotel')}</p> : (
+          <ul className="hotel-list">{me.memberships.map((m: any) => <li key={m.hotel_id}><button className="wide" onClick={() => setHotelId(m.hotel_id)}>{m.hotel_name}</button></li>)}</ul>
+        )}
+        <button className="link" onClick={() => api('POST', '/v1/auth/logout').finally(() => signOut())}>{t('auth.logout')}</button>
+      </div></div>
+    );
+  }
+  const hotel = me.memberships.find((m: any) => m.hotel_id === hotelId);
+  return (
+    <App key={hotelId} api={api} hotelId={hotelId} hotelName={hotel.hotel_name} today={localToday()} initialLocale={locale}
+      session={{ userName: me.name, hotels: me.memberships, onSwitchHotel: (id: string) => setHotelId(id),
+        onLogout: () => api('POST', '/v1/auth/logout').finally(() => signOut()) }} />
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<Root />);

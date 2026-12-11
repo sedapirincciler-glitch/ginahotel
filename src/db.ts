@@ -14,24 +14,34 @@ export function createDb(url = process.env.DATABASE_URL ?? 'postgres://gina:gina
   return pool;
 }
 
-/** Runs the .sql files under db/migrations once each, in order. */
+/**
+ * Runs the .sql files under db/migrations once each, in order.
+ * The API and the worker start together on deploy: an advisory lock lets only one of them migrate; the other waits, then finds nothing to do.
+ */
 export async function migrate(db: Db, dir = new URL('../db/migrations/', import.meta.url)) {
-  await db.query('create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())');
-  const done = new Set((await db.query('select name from schema_migrations')).rows.map((r) => r.name));
-  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
-    if (done.has(f)) continue;
-    const c = await db.connect();
-    try {
-      await c.query('begin');
-      await c.query(readFileSync(new URL(f, dir), 'utf8'));
-      await c.query('insert into schema_migrations(name) values ($1)', [f]);
-      await c.query('commit');
-    } catch (e) {
-      await c.query('rollback');
-      throw e;
-    } finally {
-      c.release();
+  const lock = await db.connect();
+  try {
+    await lock.query('select pg_advisory_lock(472716001)'); // GinaHotel migrations
+    await db.query('create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())');
+    const done = new Set((await db.query('select name from schema_migrations')).rows.map((r) => r.name));
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+      if (done.has(f)) continue;
+      const c = await db.connect();
+      try {
+        await c.query('begin');
+        await c.query(readFileSync(new URL(f, dir), 'utf8'));
+        await c.query('insert into schema_migrations(name) values ($1)', [f]);
+        await c.query('commit');
+      } catch (e) {
+        await c.query('rollback');
+        throw e;
+      } finally {
+        c.release();
+      }
     }
+  } finally {
+    await lock.query('select pg_advisory_unlock(472716001)').catch(() => {});
+    lock.release();
   }
 }
 

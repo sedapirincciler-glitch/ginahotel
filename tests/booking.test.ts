@@ -107,6 +107,8 @@ describe('hold → payment → confirmation', () => {
     const f = await folio(resId);
     expect(f.json()).toMatchObject({ charges: '224.00', payments: '0.00', balance: '224.00', status: 'open' });
     expect(f.json().lines[0]).toMatchObject({ kind: 'charge', amount: 112, net_amount: 100, service_date: '2027-07-10' });
+    // ADR-007: system lines carry a text code + parameters for the screens
+    expect(f.json().lines[0]).toMatchObject({ text_code: 'accommodation', text_params: { night: '2027-07-10' } });
     // night revenue does not count while it is only a hold
     expect((await q('select bool_or(counts) c from night_revenue nr join reservation_room rr on rr.id = nr.reservation_room_id where rr.reservation_id = $1', [resId])).rows[0].c).toBe(false);
   });
@@ -161,7 +163,7 @@ describe('hold → payment → confirmation', () => {
     expect(res).toMatchObject({ status: 'confirmed', payment_status: 'deposit_paid', hold_expires_at: null, payment_ref: providerId });
     const f = (await folio(resId)).json();
     expect(f).toMatchObject({ charges: '224.00', payments: '67.20', balance: '156.80' });
-    expect(f.lines.at(-1)).toMatchObject({ kind: 'payment', method: 'online', amount: -67.2 });
+    expect(f.lines.at(-1)).toMatchObject({ kind: 'payment', method: 'online', amount: -67.2, text_code: 'online_payment', text_params: { purpose: 'prepayment' } });
     expect((await q('select bool_and(counts) c from night_revenue nr join reservation_room rr on rr.id = nr.reservation_room_id where rr.reservation_id = $1', [resId])).rows[0].c).toBe(true);
     expect(await available('2027-07-10')).toBe(1);
 
@@ -272,6 +274,7 @@ describe('folio (staff)', () => {
     expect(rev.statusCode).toBe(201);
     expect(rev.json().folio).toMatchObject({ charges: '112.00', balance: '12.00' });
     expect(rev.json().folio.lines).toHaveLength(4);
+    expect(rev.json().folio.lines.at(-1)).toMatchObject({ text_code: 'reversal', text_params: { reason: 'Guest did not use it', of: { code: null, description: 'Minibar' } } });
     const twice = await post(`/v1/hotels/${hotel}/reservations/${resId}/folio/lines/${minibar}/reverse`, { reason: 'again' }, bearer(staff.token));
     expect(twice.json().error).toBe('already_reversed');
 

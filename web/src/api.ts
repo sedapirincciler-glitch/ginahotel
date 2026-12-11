@@ -9,6 +9,13 @@ export class ApiError extends Error {
 export type Transport = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
 export type Api = <T = any>(method: string, path: string, body?: unknown) => Promise<T>;
 
+export function makeApiWith401(transport: Transport, onUnauthorized: () => void): Api {
+  const api = makeApi(transport);
+  return async (m, p, b) => {
+    try { return await api(m, p, b); } catch (e) { if (e instanceof ApiError && e.status === 401 && !p.startsWith('/v1/auth/')) onUnauthorized(); throw e; }
+  };
+}
+
 export function httpTransport(base: string, token: () => string | null): Transport {
   return async (method, path, body) => {
     try {
@@ -27,8 +34,10 @@ export function makeApi(transport: Transport): Api {
   return async (method, path, body) => {
     const r = await transport(method, path, body);
     if (r.status >= 400 || r.status === 0) {
-      const code = r.body?.error ?? (r.status === 400 ? 'invalid_request' : 'internal');
-      throw new ApiError(r.status, code === 'Bad Request' ? 'invalid_request' : code, r.body?.params ?? {});
+      // Our API returns snake_case codes; framework errors (schema 400, rate limit 429) return HTTP texts
+      const own = typeof r.body?.error === 'string' && /^[a-z_]+$/.test(r.body.error) ? r.body.error : null;
+      const byStatus: Record<number, string> = { 0: 'network', 400: 'invalid_request', 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 429: 'rate_limited' };
+      throw new ApiError(r.status, r.status === 429 ? 'rate_limited' : own ?? byStatus[r.status] ?? 'internal', r.body?.params ?? {});
     }
     return r.body;
   };

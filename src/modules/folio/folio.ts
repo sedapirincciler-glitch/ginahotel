@@ -24,6 +24,9 @@ export interface LineInput {
   folioId: string;
   kind: 'charge' | 'payment' | 'refund';
   description: string;
+  /** System lines: a text code + parameters the screens translate (ADR-007). Manual lines: none, description is shown */
+  textCode?: 'accommodation' | 'online_payment' | 'online_refund';
+  textParams?: Record<string, unknown>;
   /** Positive amount as entered; the sign is applied by kind (F-03) */
   amount: string;
   currency: string;
@@ -61,6 +64,7 @@ export async function ensureFolio(c: Tx, hotelId: string, reservationId: string)
      where rr.reservation_id = $1 and n.gross_amount > 0 order by n.night, rr.id`, [reservationId])).rows;
   for (const n of nights) {
     await postLine(c, { hotelId, folioId, kind: 'charge', description: `Accommodation ${n.night} · ${n.room_type}${n.rate_plan ? ` · ${n.rate_plan}` : ''}`,
+      textCode: 'accommodation', textParams: { night: n.night, roomType: n.room_type, ratePlan: n.rate_plan },
       amount: new Decimal(n.gross_amount).toFixed(2), currency: n.currency, netAmount: n.net_amount == null ? null : new Decimal(n.net_amount).toFixed(2),
       vatRate: n.net_amount == null ? null : n.vat_rate, accommodationTaxRate: n.net_amount == null ? null : n.accommodation_tax_rate,
       serviceDate: n.night, idempotencyKey: `res:${reservationId}:room:${n.reservation_room_id}:night:${n.night}` });
@@ -95,10 +99,11 @@ export async function postLine(c: Tx, l: LineInput): Promise<number> {
   }
   const signed = l.kind === 'payment' ? amount.neg() : amount;
   const r = await c.query(
-    `insert into folio_line (hotel_id, folio_id, kind, description, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date, method, payment_id, idempotency_key, posted_by_user_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+    `insert into folio_line (hotel_id, folio_id, kind, description, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date, method, payment_id, idempotency_key, posted_by_user_id, text_code, text_params)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
     [l.hotelId, l.folioId, l.kind, l.description, signed.toFixed(2), l.currency, l.netAmount ?? null, l.vatRate ?? null, l.accommodationTaxRate ?? null,
-      l.serviceDate ?? null, l.kind === 'payment' ? l.method ?? null : null, l.paymentId ?? null, l.idempotencyKey ?? null, l.userId ?? null]);
+      l.serviceDate ?? null, l.kind === 'payment' ? l.method ?? null : null, l.paymentId ?? null, l.idempotencyKey ?? null, l.userId ?? null,
+      l.textCode ?? null, JSON.stringify(l.textParams ?? {})]);
   return Number(r.rows[0].id);
 }
 
@@ -110,10 +115,11 @@ export async function reverseLine(c: Tx, hotelId: string, folioId: string, lineI
   if (o.reverses_line_id) throw new FolioError('already_reversed', 'A reversal cannot be reversed');
   try {
     const r = await c.query(
-      `insert into folio_line (hotel_id, folio_id, kind, description, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date, method, payment_id, reverses_line_id, posted_by_user_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+      `insert into folio_line (hotel_id, folio_id, kind, description, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date, method, payment_id, reverses_line_id, posted_by_user_id, text_code, text_params)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'reversal',$15) returning id`,
       [hotelId, folioId, o.kind, `Reversal: ${o.description} (${reason})`, new Decimal(o.amount).neg().toFixed(2), o.currency,
-        o.net_amount == null ? null : new Decimal(o.net_amount).neg().toFixed(2), o.vat_rate, o.accommodation_tax_rate, o.service_date, o.method, o.payment_id, lineId, userId ?? null]);
+        o.net_amount == null ? null : new Decimal(o.net_amount).neg().toFixed(2), o.vat_rate, o.accommodation_tax_rate, o.service_date, o.method, o.payment_id, lineId, userId ?? null,
+        JSON.stringify({ reason, of: { code: o.text_code, params: o.text_params, description: o.description } })]);
     return Number(r.rows[0].id);
   } catch (e) {
     if ((e as { code?: string }).code === '23505') throw new FolioError('already_reversed', 'This line has already been reversed');
@@ -125,7 +131,7 @@ export async function folioSummary(c: Tx, folioId: string) {
   const f = (await c.query('select id, reservation_id, status, currency, closed_at from folio where id = $1', [folioId])).rows[0];
   if (!f) throw new FolioError('not_found', 'Folio not found');
   const lines = (await c.query(
-    `select id, kind, description, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date::text, method, payment_id, reverses_line_id,
+    `select id, kind, description, text_code, text_params, amount, currency, net_amount, vat_rate, accommodation_tax_rate, service_date::text, method, payment_id, reverses_line_id,
             (select r.id from folio_line r where r.reverses_line_id = l.id) as reversed_by, posted_at
      from folio_line l where folio_id = $1 order by id`, [folioId])).rows;
   const sum = (k?: string) => lines.filter((l) => !k || l.kind === k).reduce((s, l) => s.add(l.amount), new Decimal(0));

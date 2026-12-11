@@ -2,6 +2,9 @@ import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { budgetRoutes } from './v1/budgets.js';
 import { storedBudgetRoutes } from './v1/stored-budgets.js';
 import { channelRoutes } from './v1/channels.js';
@@ -19,7 +22,15 @@ export interface AppOptions {
   rateLimit?: { general: number; login: number; booking?: number };
   /** Behind a reverse proxy (hosting), to see the real client IP */
   trustProxy?: boolean;
+  /** Built front end (web/dist-app) served at /; app. and api. point to the same service. Missing folder → API only */
+  webDir?: string;
 }
+
+/** The front end may load only its own files and Google Fonts; no other site, no framing (clickjacking) */
+const APP_CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' https://fonts.googleapis.com", "font-src https://fonts.gstatic.com",
+  "img-src 'self' data:", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'",
+].join('; ');
 
 export async function buildApp(opts: AppOptions = {}) {
   const limit = opts.rateLimit ?? { general: 300, login: 10 };
@@ -37,7 +48,20 @@ export async function buildApp(opts: AppOptions = {}) {
     if (handleKnownError(e, reply)) return;
     reply.send(e);
   });
-  app.get('/health', async () => ({ ok: true }));
+  app.addHook('onSend', async (req, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (!req.url.startsWith('/docs')) {
+      reply.header('x-frame-options', 'DENY');
+      if (String(reply.getHeader('content-type') ?? '').startsWith('text/html')) reply.header('content-security-policy', APP_CSP);
+    }
+  });
+  // Health check for the hosting platform: the process is up and the database answers
+  app.get('/health', async (_req, reply) => {
+    if (!opts.db) return { ok: true };
+    try { await opts.db.query('select 1'); return { ok: true }; } catch { return reply.code(503).send({ ok: false }); }
+  });
   await app.register(budgetRoutes); // no login: nothing is stored, calculation only
   if (opts.db) {
     await app.register(authRoutes(opts.db, limit.login));
@@ -46,6 +70,15 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(paymentWebhookRoutes(opts.db)); // own scope: raw body, verified by signature
     await app.register(bookingRoutes(opts.db, limit.booking ?? 30));
     await app.register(pmsRoutes(opts.db));
+  }
+  const webDir = opts.webDir && resolve(opts.webDir);
+  if (webDir && existsSync(resolve(webDir, 'index.html'))) {
+    await app.register(fastifyStatic, { root: webDir, prefix: '/', index: ['index.html'], cacheControl: true, maxAge: '1h' });
+    // Single-page app: any other GET that is not an API path gets the app; API paths keep their JSON 404
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === 'GET' && !/^\/(v1|docs|health)(\/|$)/.test(req.url)) return reply.header('cache-control', 'no-cache').sendFile('index.html');
+      return reply.code(404).send({ error: 'not_found', message: `${req.method} ${req.url.split('?')[0]}` });
+    });
   }
   return app;
 }

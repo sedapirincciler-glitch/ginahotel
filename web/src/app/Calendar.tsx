@@ -57,6 +57,12 @@ export function Calendar() {
             </div>
           </div>
           {!data && <div className="g-loading">{t('common.loading')}</div>}
+          {data && data.room_types.length === 0 && (
+            <div className="g-loading">
+              <p>{t('cal.noRooms')}</p>
+              <a className="button primary" href="#setup">{t('nav.setup')} →</a>
+            </div>
+          )}
           {data?.room_types.map((rt: any) => {
             const plan = rt.rate_plans[0];
             return (

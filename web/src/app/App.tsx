@@ -13,7 +13,18 @@ const PAGES = ['calendar', 'reservations', 'rates', 'setup', 'channel', 'booking
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
-export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo'] }) {
+export interface Session {
+  userName: string;
+  hotels: { hotel_id: string; hotel_name: string; role: string }[];
+  onSwitchHotel: (id: string) => void;
+  onLogout: () => void;
+}
+
+/** Pages that only the demo has (they play the channel manager and the payment provider) */
+const DEMO_ONLY: Page[] = ['channel', 'booking'];
+
+export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo']; session?: Session }) {
+  const pages = PAGES.filter((p) => props.demo || !DEMO_ONLY.includes(p));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
   const [page, setPage] = useState<Page>(readHash());
   const [version, setVersion] = useState(0);
@@ -49,7 +60,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
         <nav className="rail">
           <div className="brand"><b>GinaHotel</b><span>{props.hotelName}</span></div>
           <ul>
-            {PAGES.map((p) => (
+            {pages.map((p) => (
               <li key={p}><a href={`#${p}`} className={page === p ? 'on' : ''} onClick={(e) => { e.preventDefault(); go(p); }}>
                 {t(`nav.${p}`)}{p === 'alerts' && alertCount > 0 && <span className="badge">{alertCount}</span>}
                 {(p === 'channel' || p === 'booking') && <em>{t('app.demo')}</em>}
@@ -62,6 +73,17 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
               {(['tr', 'en'] as Locale[]).map((l) => <button key={l} className={locale === l ? 'on' : ''} aria-pressed={locale === l} onClick={() => ctx.setLocale(l)}>{l.toUpperCase()}</button>)}
             </div>
             {props.demo && <><p className="demo-note">{t('app.demoNote')}</p><button className="link light" onClick={props.demo.reset}>{t('app.reset')}</button></>}
+            {props.session && (
+              <div className="session">
+                <span>{props.session.userName}</span>
+                {props.session.hotels.length > 1 && (
+                  <select aria-label={t('auth.chooseHotel')} value={props.hotelId} onChange={(e) => props.session!.onSwitchHotel(e.target.value)}>
+                    {props.session.hotels.map((h) => <option key={h.hotel_id} value={h.hotel_id}>{h.hotel_name}</option>)}
+                  </select>
+                )}
+                <button className="link light" onClick={props.session.onLogout}>{t('auth.logout')}</button>
+              </div>
+            )}
           </div>
         </nav>
         <main>
@@ -69,8 +91,8 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'reservations' && <Reservations />}
           {page === 'rates' && <Rates />}
           {page === 'setup' && <SetupPage />}
-          {page === 'channel' && <ChannelSimulator />}
-          {page === 'booking' && <WebBooking />}
+          {page === 'channel' && props.demo && <ChannelSimulator />}
+          {page === 'booking' && props.demo && <WebBooking />}
           {page === 'alerts' && <Alerts />}
         </main>
       </div>
