@@ -412,6 +412,7 @@ export function registerCheckinJobs(db: Db) {
 /** Worker tick: door codes that became due (arrival day 14:00) */
 export async function issueDuePins(db: Db) {
   const due = (await db.query(`select ck.id, ck.hotel_id from checkin ck join reservation r on r.id = ck.reservation_id join hotel h on h.id = r.hotel_id
+    join hotel_module hm on hm.hotel_id = ck.hotel_id and hm.module = 'self_checkin'
     where ck.status = 'approved' and ck.pin_code_ref is null and now() >= ((r.check_in + $1::time) at time zone h.time_zone) and r.check_out > (now() at time zone h.time_zone)::date`, [PIN_FROM])).rows;
   let n = 0;
   for (const d of due) if (await issuePinIfDue(db, d.hotel_id, d.id)) n++;

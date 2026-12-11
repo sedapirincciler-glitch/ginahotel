@@ -26,6 +26,7 @@ import { completeFakeIdentity, pressFakeLock, type FakeIdentityState, type FakeK
 import { budgetSuggestion, budgetVariance, performance } from '../../../src/modules/budget/performance.js';
 import { approve, BudgetError, createBudget, getBudget, listBudgets, openRevision, updateDraft } from '../../../src/modules/budget/repository.js';
 import { BudgetInputError } from '../../../src/modules/budget/types.js';
+import { listModules, moduleGate, ModuleError, setModule } from '../../../src/modules/platform/modules.js';
 import { calculateBudget } from '../../../src/api/v1/budgets.js';
 
 export interface DemoContext {
@@ -183,6 +184,8 @@ const routes: [string, string, Handler][] = [
     const w = completeFakeIdentity(ctx.ci.identity, b.session_ref, b.outcome, { givenName: b.given_name, familyName: b.family_name, documentType: b.document_type, nationality: b.nationality });
     return { applied: await ck.receiveIdentityWebhook(ctx.db, ctx.ci.identityConnectionId, w.body, w.headers) };
   }],
+  ['GET', '/v1/hotels/:hotelId/modules', async (ctx) => ({ modules: await tx(ctx.db, [ctx.hotelId], (c) => listModules(c, ctx.hotelId)) })],
+  ['PUT', '/v1/hotels/:hotelId/modules/:key', async (ctx, p, b) => ({ modules: await setModule(ctx.db, ctx.hotelId, p.key, !!b.enabled, ctx.user.id) })],
   ['POST', '/demo/lock/press', async (ctx, _p, b) => {
     const dev = (await ctx.db.query(`select ld.device_ref from lock_device ld join room r on r.id = ld.room_id where r.number = $1 and r.hotel_id = $2`, [b.room, ctx.hotelId])).rows[0];
     if (!dev) return { opened: false };
@@ -249,11 +252,15 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       const params: Record<string, string> = {};
       if (!pp.every((seg, i) => (seg.startsWith(':') ? ((params[seg.slice(1)] = decodeURIComponent(parts[i])), true) : seg === parts[i]))) continue;
       try {
+        const pub = pattern.startsWith('/v1/checkin/') || pattern.startsWith('/v1/booking/');
+        const gate = await moduleGate(ctx.db, pattern, params, pub ? undefined : () => true);
+        if (gate) return gate;
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
         return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof ModuleError) return { status: e.code === 'unknown_module' ? 404 : 409, body: { error: `module_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof BudgetInputError) return { status: 422, body: { error: 'invalid_budget_input', message: e.message, params: {} } };
         if (e instanceof BudgetError) return { status: e.code === 'not_found' ? 404 : 409, body: { error: e.code === 'locked' ? 'budget_locked' : e.code, message: e.message, params: {} } };
         const map = STATUS[e?.constructor?.name] ?? (e instanceof PmsError ? STATUS.PmsError : e instanceof FolioError ? STATUS.FolioError : e instanceof BookingError ? STATUS.BookingError : undefined);

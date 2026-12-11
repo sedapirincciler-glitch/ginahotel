@@ -44,7 +44,7 @@ type P = { hotelId: string; id: string; roomLineId: string };
 
 export function pmsRoutes(db: Db) {
   return async (app: FastifyInstance) => {
-    app.addHook('preHandler', requireSession(db));
+    app.addHook('onRequest', requireSession(db));
 
     /** Checks the role, then runs inside the hotel's transaction (RLS) */
     const inHotel = <T>(req: FastifyRequest, action: Action, fn: (c: Tx, hotelId: string, userId: string) => Promise<T>) => {

@@ -16,7 +16,8 @@ export type Action =
   | 'reports.financial'
   | 'reservations.read' | 'reservations.write' | 'folio.write'
   | 'pms.setup' | 'rooms.close'
-  | 'members.read' | 'members.manage';
+  | 'members.read' | 'members.manage'
+  | 'modules.manage';
 
 const MATRIX: Record<Action, Role[]> = {
   'budget.read': ['owner', 'consultant'],
@@ -30,6 +31,7 @@ const MATRIX: Record<Action, Role[]> = {
   'rooms.close': ['owner', 'consultant', 'staff'], // out-of-order / maintenance (housekeeping)
   'members.read': ['owner', 'consultant'],
   'members.manage': ['owner', 'consultant'],
+  'modules.manage': ['owner', 'consultant'],      // turn modules on and off (ADR-014)
 };
 
 export function isAllowed(role: Role | undefined, action: Action): boolean {

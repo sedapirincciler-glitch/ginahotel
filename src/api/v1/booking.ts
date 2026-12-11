@@ -82,7 +82,7 @@ export function bookingRoutes(db: Db, publicLimit = 30) {
 
     // ---- Staff: folio ----
     await app.register(async (staff) => {
-      staff.addHook('preHandler', requireSession(db));
+      staff.addHook('onRequest', requireSession(db));
       const params = { type: 'object', properties: { hotelId: uuid, id: uuid, lineId: { type: 'string', pattern: '^\\d+$' } }, required: ['hotelId', 'id'] } as const;
       const folioOf = async (c: any, hotelId: string, reservationId: string) => ensureFolio(c, hotelId, reservationId);
 

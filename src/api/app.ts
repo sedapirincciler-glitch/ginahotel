@@ -12,6 +12,8 @@ import { authRoutes } from './v1/auth.js';
 import { bookingRoutes } from './v1/booking.js';
 import { emailConfig, type EmailConfig } from '../modules/notify/email.js';
 import { checkinRoutes } from './v1/checkin.js';
+import { moduleRoutes } from './v1/modules.js';
+import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
 import { paymentWebhookRoutes } from './v1/payment-webhooks.js';
@@ -69,6 +71,16 @@ export async function buildApp(opts: AppOptions = {}) {
   });
   await app.register(budgetRoutes); // no login: nothing is stored, calculation only
   if (opts.db) {
+    const db = opts.db;
+    // M-04: a request that belongs to a module the hotel has not turned on is refused (after login, before the route)
+    app.addHook('preHandler', async (req, reply) => {
+      const pattern = req.routeOptions?.url;
+      if (!pattern) return;
+      const u = req.user;
+      const gate = await moduleGate(db, pattern, (req.params ?? {}) as Record<string, string>, u ? (h) => u.memberships.has(h) : undefined);
+      if (gate) return reply.code(gate.status).send(gate.body);
+    });
+    await app.register(moduleRoutes(opts.db));
     await app.register(authRoutes(opts.db, limit.login, opts.email === undefined ? emailConfig() : opts.email));
     await app.register(storedBudgetRoutes(opts.db));
     await app.register(channelRoutes(opts.db)); // own scope: raw body, verified by signature
