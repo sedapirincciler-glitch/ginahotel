@@ -1,6 +1,6 @@
 # ADR-012 · Giden e-posta
 
-*Durum: Kabul (katman hazır; sağlayıcı K-05 ile seçilecek). Tarih: 11 Aralık 2026.*
+*Durum: Kabul. Sağlayıcı: Resend (K-05, 12 Aralık 2026). Tarih: 11 Aralık 2026.*
 
 ## Bağlam
 
@@ -21,9 +21,22 @@ Davet bağlantısı bugün davet edene gösteriliyor, o da kişiye kendisi ileti
 - **E-04** Aynı mesaj iki kez gönderilmez (iş tekillik anahtarı, sağlayıcıya da iletilir).
 - **E-05** Sağlayıcıya en az veri: adres, ad, konu, metin. Sağlayıcı yurt dışındaysa KVKK yurt dışı aktarım envanterine girer.
 
-## Sağlayıcı seçilince (K-05)
+## Sağlayıcı: Resend (K-05)
 
-1. `src/integration/adapters/<sağlayıcı>-email.ts`: `EmailProvider`'ı uygular, hataları `IntegrationError` sınıflarına çevirir (429 → `rate_limited`, 5xx → `transient`, 401 → `auth`, geçersiz adres → `permanent`).
-2. `emailProvider()` içine kaydı eklenir.
-3. `tests/email.test.ts` sahte adaptörün geçtiği testlerin aynısını sağlayıcının test moduna karşı çalıştırır.
-4. Gönderen alan adı için SPF/DKIM kayıtları GoDaddy'ye eklenir (mevcut Google e-posta kayıtlarına dokunmadan).
+Adaptör: `src/integration/adapters/resend-email.ts`. `POST https://api.resend.com/emails`, `Idempotency-Key` başlığıyla.
+
+| Resend cevabı | Hata sınıfı |
+|---|---|
+| 429 (hız ya da kota), 403 `email_above_quota` | `rate_limited` (Retry-After varsa o kadar; kota için 1 saat) |
+| 409 `concurrent_idempotent_requests`, 5xx, ağ hatası | `transient` |
+| 401, diğer 403 (anahtar yanlış, kısıtlı, askıda; alan adı doğrulanmamış) | `auth` |
+| 400, 404, 405, diğer 409, 422 | `permanent` |
+
+Canlıya almak için (barındırma kararından sonra):
+1. Resend hesabı şirket adına açılır (Seda ya da Cenk).
+2. Gönderen alan adı eklenir: Resend'in verdiği SPF/DKIM (ve isteğe bağlı DMARC) kayıtları GoDaddy'ye girilir. `@`, `www`, MX ve mevcut Google SPF/DKIM/DMARC kayıtlarına dokunulmaz; Resend kayıtları kendi alt adlarına (ör. `send.ginahotel.com`, `resend._domainkey`) eklenir.
+3. Panelde gönderme yetkili bir API anahtarı üretilir, barındırma panelinde `RESEND_API_KEY` olarak girilir (sohbete ya da koda yazılmaz).
+4. `EMAIL_PROVIDER=resend`, `EMAIL_FROM=GinaHotel <no-reply@ginahotel.com>`, `APP_URL=https://app.ginahotel.com`.
+5. KVKK: Resend hesap verisi ve kayıtları ABD'de tutuyor → yurt dışı aktarım envanterine eklenir; aktarılan veri yalnızca alıcı adresi, adı ve mesaj.
+
+Testler: `tests/email.test.ts` istek biçimini ve hata eşlemesini sahte `fetch` ile doğrular. Gerçek hesapla bir deneme gönderimi canlıya almadan önce yapılır.

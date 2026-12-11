@@ -41,7 +41,9 @@ describe('configuration (E-01)', () => {
     expect(emailConfig({ EMAIL_PROVIDER: 'fake', EMAIL_FROM: 'a@b.test', APP_URL: 'https://app.x.test/' })).toEqual({ provider: 'fake', from: 'a@b.test', appUrl: 'https://app.x.test' });
     expect(() => emailConfig({ EMAIL_PROVIDER: 'fake', EMAIL_FROM: 'a@b.test', APP_URL: 'http://app.x.test', NODE_ENV: 'production' })).toThrow(/https/);
     await expect(emailProvider(CFG, { NODE_ENV: 'production' })).rejects.toThrow(/not allowed in production/);
-    await expect(emailProvider({ ...CFG, provider: 'postmark' }, {})).rejects.toThrow(/K-05/);
+    await expect(emailProvider({ ...CFG, provider: 'postmark' }, {})).rejects.toThrow(/supported: resend/);
+    await expect(emailProvider({ ...CFG, provider: 'resend' }, {})).rejects.toThrow(/RESEND_API_KEY/);
+    expect((await emailProvider({ ...CFG, provider: 'resend' }, { RESEND_API_KEY: 're_test' })).provider).toBe('resend');
   });
 });
 
@@ -101,5 +103,50 @@ describe('templates (E-03)', () => {
     expect(r.html).toContain('&lt;b&gt;X&lt;/b&gt;');
     expect(r.html).not.toContain('<b>X</b>');
     expect(r.text).toContain('valid for 72 hours');
+  });
+});
+
+describe('Resend adapter', () => {
+  const msg = { to: { email: 'a@b.test', name: 'Ayşe <x>' }, from: CFG.from, subject: 'S', text: 'T', html: '<p>T</p>', idempotencyKey: 'gina-job-7', tag: 'invitation' };
+  const fakeFetch = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(body), { status, headers }); }) as unknown as typeof fetch;
+    return { f, calls };
+  };
+
+  it('sends the documented request and returns the message id', async () => {
+    const { resendEmailProvider } = await import('../src/integration/adapters/resend-email.js');
+    const { f, calls } = fakeFetch(200, { id: 'msg_1' });
+    expect(await resendEmailProvider({ apiKey: 're_secret', fetch: f }).send(msg)).toEqual({ providerMessageId: 'msg_1' });
+    expect(calls[0].url).toBe('https://api.resend.com/emails');
+    const h = calls[0].init.headers as Record<string, string>;
+    expect(h.authorization).toBe('Bearer re_secret');
+    expect(h['idempotency-key']).toBe('gina-job-7');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      from: CFG.from, to: ['Ayşe x <a@b.test>'], subject: 'S', text: 'T', html: '<p>T</p>', tags: [{ name: 'category', value: 'invitation' }],
+    });
+  });
+
+  it('maps errors to the shared classes and never puts the key in the message', async () => {
+    const { resendEmailProvider } = await import('../src/integration/adapters/resend-email.js');
+    const cases: [number, string, string, number | undefined, Record<string, string>?][] = [
+      [429, 'rate_limit_exceeded', 'rate_limited', 2, { 'retry-after': '2' }],
+      [429, 'daily_quota_exceeded', 'rate_limited', 3600],
+      [403, 'email_above_quota', 'rate_limited', 3600],
+      [409, 'concurrent_idempotent_requests', 'transient', undefined],
+      [503, 'service_unavailable', 'transient', undefined],
+      [401, 'missing_api_key', 'auth', undefined],
+      [403, 'validation_error', 'auth', undefined],
+      [422, 'missing_required_field', 'permanent', undefined],
+      [409, 'invalid_idempotent_request', 'permanent', undefined],
+    ];
+    for (const [status, name, kind, after, headers] of cases) {
+      const { f } = fakeFetch(status, { statusCode: status, name, message: 'x' }, headers);
+      const e = await resendEmailProvider({ apiKey: 're_secret', fetch: f }).send(msg).catch((x) => x);
+      expect([status, name, e.kind, e.retryAfterSec]).toEqual([status, name, kind, after]);
+      expect(e.message).not.toContain('re_secret');
+    }
+    const down = (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch;
+    expect((await resendEmailProvider({ apiKey: 'k', fetch: down }).send(msg).catch((x) => x)).kind).toBe('transient');
   });
 });

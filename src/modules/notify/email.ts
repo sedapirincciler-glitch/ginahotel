@@ -86,13 +86,13 @@ export function registerEmailJobs(provider: EmailProvider, cfg: EmailConfig) {
     const p = job.payload;
     const params = { ...p.params, ...(p.secret ? decrypt(p.secret) : {}) };
     const r = render(p.template, p.locale, params);
-    await provider.send({ to: p.to, from: cfg.from, ...r, idempotencyKey: `job:${job.id}`, tag: p.template });
+    await provider.send({ to: p.to, from: cfg.from, ...r, idempotencyKey: `gina-job-${job.id}`, tag: p.template });
   });
 }
 
 /**
- * The adapter for the configured provider. Postmark / Resend adapters are added here once K-05 is decided;
- * until then only the fake provider exists, and it is refused in production.
+ * The adapter for the configured provider: Resend (decision K-05, 12 Dec 2026). The fake provider is for development
+ * and tests and is refused in production.
  */
 export async function emailProvider(cfg: EmailConfig, env: NodeJS.ProcessEnv = process.env): Promise<EmailProvider> {
   if (cfg.provider === 'fake') {
@@ -102,5 +102,11 @@ export async function emailProvider(cfg: EmailConfig, env: NodeJS.ProcessEnv = p
     // Development: the message is logged without its body (the body holds the invitation link)
     return { provider: 'fake', send: async (m) => { console.log(JSON.stringify({ email: 'fake', to: m.to.email, subject: m.subject })); return inner.send(m); } };
   }
-  throw new Error(`No email adapter for "${cfg.provider}" yet (decision K-05: Postmark or Resend)`);
+  if (cfg.provider === 'resend') {
+    const apiKey = env.RESEND_API_KEY?.trim();
+    if (!apiKey) throw new Error('EMAIL_PROVIDER=resend: RESEND_API_KEY is required');
+    const { resendEmailProvider } = await import('../../integration/adapters/resend-email.js');
+    return resendEmailProvider({ apiKey });
+  }
+  throw new Error(`No email adapter for "${cfg.provider}" (supported: resend; fake outside production)`);
 }

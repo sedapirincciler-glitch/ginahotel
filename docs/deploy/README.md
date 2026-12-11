@@ -19,7 +19,8 @@ Sağlayıcı kararı: ADR-010 (Plan A DigitalOcean · Plan B Supabase + Railway 
 | `DATABASE_URL` | Evet | PostgreSQL bağlantısı (yönetilen veritabanının verdiği adres, TLS ile) |
 | `ENCRYPTION_KEY_V1` | Evet | 32 bayt, base64. 2FA sırları ve entegrasyon anahtarları bununla şifrelenir. **Kaybolursa kullanıcılar 2FA'yı yeniden kurar, entegrasyon anahtarları yeniden girilir.** Bir şifre yöneticisinde de saklayın |
 | `DATA_REGION` | Hayır (`eu`) | ADR-010; bilinmeyen değerle uygulama başlamaz |
-| `EMAIL_PROVIDER` | Hayır | ADR-012. Boşsa e-posta kapalı, davet bağlantısı ekranda gösterilir. Sağlayıcı seçilince (K-05) adı yazılır |
+| `EMAIL_PROVIDER` | Hayır | ADR-012. Boşsa e-posta kapalı, davet bağlantısı ekranda gösterilir. Canlıda `resend` |
+| `RESEND_API_KEY` | `EMAIL_PROVIDER=resend` ise | Resend panelinden, yalnızca gönderme yetkili anahtar. Gizli; yalnızca barındırma panelinde girilir |
 | `EMAIL_FROM` | `EMAIL_PROVIDER` varsa | Ör. `GinaHotel <no-reply@ginahotel.com>` |
 | `APP_URL` | `EMAIL_PROVIDER` varsa | Uygulamanın adresi, https (ör. `https://app.ginahotel.com`); davet bağlantısı bununla kurulur |
 | `TRUST_PROXY` | Evet (`1`) | Platformun yük dengeleyicisi arkasında gerçek istemci IP'si (hız sınırı ve kilitleme için) |

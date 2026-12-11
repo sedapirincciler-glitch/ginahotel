@@ -1,5 +1,5 @@
 /**
- * Transactional email contract (ADR-003 inventory, ADR-012). Candidates: Postmark, Resend (decision K-05).
+ * Transactional email contract (ADR-003 inventory, ADR-012). Provider: Resend (decision K-05, 12 Dec 2026).
  *
  * Rules:
  *  - Only transactional mail (invitations, later booking confirmations); no marketing.
