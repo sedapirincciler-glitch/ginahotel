@@ -16,6 +16,7 @@ import { completeFakePayment } from '../../../src/integration/adapters/fake-paym
 import { receivePaymentWebhook } from '../../../src/modules/booking/engine.js';
 import { pgliteDb, migrateInBrowser } from './pglite-db.js';
 import { handle, type DemoContext } from './server.js';
+import { seedHistory } from './history.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
@@ -159,6 +160,8 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const room = (await c.query(`select id from room where number = '105' and hotel_id = $1`, [hotelId])).rows[0].id;
     await setup.closeRoom(c, hotelId, { roomId: room, startDate: addDays(today, 2), endDate: addDays(today, 6), reason: 'Banyo tadilatı' });
   });
+  // last season: stays and the approved budget (performance screen, budget suggestion)
+  await seedHistory(db, hotelId, today, T, { STD: 110, DLX: 155, SUI: 235 });
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;
   await db.query('delete from channel_outbox');

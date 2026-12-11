@@ -223,9 +223,12 @@ export async function budgetSuggestion(db: Db, hotelId: string, year: number, as
     const channels = [...ch].sort((a, b) => b[1].rev.cmp(a[1].rev)).map(([name, x]) => ({
       name, share: n(div(x.rev, revY), 4), commission: n(div(x.com, x.rev), 4), source: 'pms',
     }));
+    const hotel = (await c.query('select name, room_count, reporting_currency from hotel where id = $1', [hotelId])).rows[0];
     return {
       hotel_id: hotelId, year, based_on_year: year - 1, currency: prev.currency, has_history: totalRn > 0,
       rooms: prev.rooms, months, channels,
+      // what the budget calculation uses (the hotel record), for a live preview that matches the saved result
+      hotel: { name: hotel.name, room_count: hotel.room_count, reporting_currency: hotel.reporting_currency },
       // Expenses, the owner's target and next year's assumptions are not in the PMS: entered by Cenk (K-01, K-02)
       not_from_pms: ['expenses', 'profit_target', 'adr_change', 'inflation', 'budget_fx_rate', 'other_revenue'],
     };

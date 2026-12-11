@@ -18,8 +18,10 @@ import { completeFakePayment, type FakePaymentState } from '../../../src/integra
 import type { FakeState } from '../../../src/modules/channel/adapters/fake.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 import { PmsError } from '../../../src/modules/pms/setup.js';
-import { budgetVariance, performance } from '../../../src/modules/budget/performance.js';
-import { listBudgets } from '../../../src/modules/budget/repository.js';
+import { budgetSuggestion, budgetVariance, performance } from '../../../src/modules/budget/performance.js';
+import { approve, BudgetError, createBudget, getBudget, listBudgets, openRevision, updateDraft } from '../../../src/modules/budget/repository.js';
+import { BudgetInputError } from '../../../src/modules/budget/types.js';
+import { calculateBudget } from '../../../src/api/v1/budgets.js';
 
 export interface DemoContext {
   db: Db;
@@ -88,6 +90,14 @@ const routes: [string, string, Handler][] = [
   ['GET', '/v1/hotels/:hotelId/performance', (ctx, p, _b, q) => performance(ctx.db, H(ctx, p), Number(q.year))],
   ['GET', '/v1/hotels/:hotelId/budgets', async (ctx, p) => ({ budgets: await listBudgets(ctx.db, H(ctx, p)) })],
   ['GET', '/v1/budgets/:id/variance', (ctx, p) => budgetVariance(ctx.db, p.id)],
+  // budgets (K-01: form and Excel edit the same draft)
+  ['POST', '/v1/budgets/calculate', async (_ctx, _p, b) => calculateBudget(b)],
+  ['GET', '/v1/hotels/:hotelId/budget-suggestion', (ctx, p, _b, q) => budgetSuggestion(ctx.db, H(ctx, p), Number(q.year))],
+  ['POST', '/v1/hotels/:hotelId/budgets', async (ctx, p, b) => { const { year, ...body } = b; return getBudget(ctx.db, await createBudget(ctx.db, H(ctx, p), year, body, { name: ctx.user.name, userId: ctx.user.id })); }],
+  ['GET', '/v1/budgets/:id', (ctx, p) => getBudget(ctx.db, p.id)],
+  ['PUT', '/v1/budgets/:id', async (ctx, p, b) => { await updateDraft(ctx.db, p.id, b); return getBudget(ctx.db, p.id); }],
+  ['POST', '/v1/budgets/:id/approve', async (ctx, p) => { await approve(ctx.db, p.id, { name: ctx.user.name, userId: ctx.user.id }); return getBudget(ctx.db, p.id); }],
+  ['POST', '/v1/budgets/:id/revisions', async (ctx, p, b) => { await openRevision(ctx.db, p.id, { reason: b.reason, requested_by: b.requested_by }, b.budget, { name: ctx.user.name, userId: ctx.user.id }); return getBudget(ctx.db, p.id); }],
   ['GET', '/v1/hotels/:hotelId/alerts', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ alerts: await listAlerts(c, h, (q.status ?? 'open') as any) }))],
   ['POST', '/v1/hotels/:hotelId/alerts/:id/close', (ctx, p) => inHotel(ctx, p, async (c, h) => { await closeAlert(c, h, Number(p.id)); return { ok: true }; })],
 
@@ -187,8 +197,10 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       if (!pp.every((seg, i) => (seg.startsWith(':') ? ((params[seg.slice(1)] = decodeURIComponent(parts[i])), true) : seg === parts[i]))) continue;
       try {
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
-        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds)$/.test(u.pathname) ? 201 : 200, body: r };
+        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
+        if (e instanceof BudgetInputError) return { status: 422, body: { error: 'invalid_budget_input', message: e.message, params: {} } };
+        if (e instanceof BudgetError) return { status: e.code === 'not_found' ? 404 : 409, body: { error: e.code === 'locked' ? 'budget_locked' : e.code, message: e.message, params: {} } };
         const map = STATUS[e?.constructor?.name] ?? (e instanceof PmsError ? STATUS.PmsError : e instanceof FolioError ? STATUS.FolioError : e instanceof BookingError ? STATUS.BookingError : undefined);
         if (map && e.code in map) return { status: map[e.code], body: { error: e.code, message: e.message, params: e.params ?? {} } };
         if (e?.code === '23505') return { status: 409, body: { error: 'conflict', message: e.message } };

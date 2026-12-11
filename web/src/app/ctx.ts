@@ -6,6 +6,8 @@ export interface AppCtx {
   api: Api;
   hotelId: string;
   hotelName: string;
+  /** Shown on values the user typed (K-02) */
+  userName?: string;
   today: string;
   locale: Locale;
   t: (key: string, params?: Record<string, unknown>) => string;

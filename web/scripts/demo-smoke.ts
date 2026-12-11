@@ -38,3 +38,21 @@ console.log('cancel', s4.steps.map((s: any) => `${s.step}:${s.ok}`).join(' '), s
 const q = await show('POST', `/v1/booking/hotels/${demo.ctx.hotelId}/quote`, { check_in: addDays(demo.today, 30), check_out: addDays(demo.today, 33), adults: 2 });
 console.log('offers', q.offers.map((o: any) => `${o.roomTypeName}/${o.ratePlanName} ${o.total}`).join(' · '));
 console.log('total ms', Date.now() - t0);
+
+// budgets and performance (history seed)
+{
+  const year = Number(demo.today.slice(0, 4));
+  const season = Number(demo.today.slice(5, 7)) >= 11 ? year : year - 1;
+  const perf = await demo.handle('GET', `/v1/hotels/${demo.ctx.hotelId}/performance?year=${season}`);
+  const aug = perf.body.months[7];
+  console.log('history', season, 'aug sold', aug.actual.sold_rn, 'occ', aug.actual.occupancy, 'adr', aug.actual.adr);
+  const list = await demo.handle('GET', `/v1/hotels/${demo.ctx.hotelId}/budgets`);
+  const v = await demo.handle('GET', `/v1/budgets/${list.body.budgets[0].id}/variance`);
+  console.log('variance ytd', JSON.stringify(v.body.year_to_date));
+  const s = await demo.handle('GET', `/v1/hotels/${demo.ctx.hotelId}/budget-suggestion?year=${season + 1}`);
+  console.log('suggestion', s.body.months.map((m: any) => m.occupancy).join(','), s.body.channels.map((c: any) => `${c.name}:${c.share}`).join(' '));
+  const body = { year: season + 1, months: s.body.months.map((m: any) => ({ open_days: m.open_days ?? 0, closed_room_nights: m.closed_room_nights ?? 0, occupancy: m.occupancy ?? 0, adr: m.adr ?? 0 })),
+    channels: s.body.channels.map((c: any) => ({ name: c.name, share: c.share, commission: c.commission })), expenses: [] };
+  const c = await demo.handle('POST', `/v1/hotels/${demo.ctx.hotelId}/budgets`, body);
+  console.log('create', c.status, c.body.active_version?.result?.lines?.R01?.year);
+}

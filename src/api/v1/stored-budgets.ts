@@ -19,9 +19,28 @@ import type { Action } from '../../modules/auth/permissions.js';
 import { budgetInputSchema } from './budgets.js';
 import { requireHotelPermission, requireSession, sessionUser } from '../guard.js';
 
+/** K-02: where each value came from. Key = field path ("months.6.adr", "expenses.2.monthly", "assumption.adr_change"). */
+const sourcesSchema = {
+  type: 'object', maxProperties: 500,
+  additionalProperties: {
+    type: 'object', required: ['src'],
+    properties: {
+      src: { type: 'string', enum: ['pms', 'suggestion', 'user', 'excel'] },
+      by: { type: 'string', maxLength: 100 },
+      was: { type: ['number', 'string', 'null'] },
+      was_src: { type: 'string', enum: ['pms', 'suggestion', 'user', 'excel'] },
+    },
+  },
+} as const;
+
 const bodySchema = {
   type: 'object', required: ['months'],
-  properties: { adr_currency: budgetInputSchema.properties.hotel.properties.adr_currency, months: budgetInputSchema.properties.months, channels: budgetInputSchema.properties.channels, expenses: budgetInputSchema.properties.expenses },
+  properties: {
+    adr_currency: budgetInputSchema.properties.hotel.properties.adr_currency, months: budgetInputSchema.properties.months,
+    channels: budgetInputSchema.properties.channels, expenses: budgetInputSchema.properties.expenses,
+    sources: sourcesSchema,
+    assumptions: { type: 'object', properties: { adr_change: { type: 'number' }, occupancy_change_pts: { type: 'number' }, profit_target: { type: ['number', 'null'] } } },
+  },
 } as const;
 
 function handleError(e: unknown, reply: FastifyReply) {

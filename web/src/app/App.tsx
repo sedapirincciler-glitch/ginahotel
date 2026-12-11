@@ -9,9 +9,10 @@ import { Alerts, Rates, SetupPage } from './Setup.js';
 import { ChannelSimulator, WebBooking } from './Simulators.js';
 import { Team } from './Team.js';
 import { Performance } from './Performance.js';
+import { Budget } from './Budget.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'performance', 'rates', 'setup', 'team', 'channel', 'booking', 'alerts'] as const;
+const PAGES = ['calendar', 'reservations', 'performance', 'budget', 'rates', 'setup', 'team', 'channel', 'booking', 'alerts'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -28,7 +29,7 @@ const DEMO_ONLY: Page[] = ['channel', 'booking'];
 export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo']; session?: Session }) {
   // The demo has no sign-in, so no team page; the real app has no simulators
   const myRole = props.session?.hotels.find((h) => h.hotel_id === props.hotelId)?.role;
-  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance') && myRole === 'staff')));
+  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget') && myRole === 'staff')));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
   const [page, setPage] = useState<Page>(readHash());
   const [version, setVersion] = useState(0);
@@ -48,7 +49,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
     setTimeout(() => setToasts((x) => x.filter((y) => y.id !== id)), kind === 'err' ? 6000 : 3000);
   }, []);
   const ctx: AppCtx = useMemo(() => ({
-    api: props.api, hotelId: props.hotelId, hotelName: props.hotelName, today: props.today, locale, t,
+    api: props.api, hotelId: props.hotelId, hotelName: props.hotelName, userName: props.session?.userName ?? (props.demo ? 'Cenk' : undefined), today: props.today, locale, t,
     setLocale: (l) => { setLocaleState(l); props.api('PATCH', '/v1/me', { locale: l }).catch(() => {}); try { localStorage.setItem('gina.locale', l); } catch { /* storage off */ } },
     toast,
     fail: (e) => toast(e instanceof ApiError ? translate(locale, `err.${e.code}`, e.params) : translate(locale, 'err.internal'), 'err'),
@@ -94,6 +95,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'calendar' && <Calendar />}
           {page === 'reservations' && <Reservations />}
           {page === 'performance' && <Performance />}
+          {page === 'budget' && <Budget />}
           {page === 'rates' && <Rates />}
           {page === 'setup' && <SetupPage />}
           {page === 'channel' && props.demo && <ChannelSimulator />}

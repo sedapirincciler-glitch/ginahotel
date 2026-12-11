@@ -13,7 +13,13 @@ export class BudgetError extends Error {
   constructor(public code: 'not_found' | 'conflict' | 'locked', message: string) { super(message); }
 }
 
-export type BudgetBody = Omit<ApiInput, 'hotel'> & { adr_currency?: 'EUR' | 'TRY' };
+export interface ValueSource { src: 'pms' | 'suggestion' | 'user' | 'excel'; by?: string; was?: number | string | null; was_src?: ValueSource['src'] }
+/** sources (K-02) and assumptions are stored with the input; the calculation ignores them. */
+export type BudgetBody = Omit<ApiInput, 'hotel'> & {
+  adr_currency?: 'EUR' | 'TRY';
+  sources?: Record<string, ValueSource>;
+  assumptions?: { adr_change?: number; occupancy_change_pts?: number; profit_target?: number | null };
+};
 
 interface Hotel { id: string; name: string; room_count: number; reporting_currency: 'EUR' | 'TRY' }
 
@@ -29,7 +35,8 @@ function compute(hotel: Hotel, year: number, body: BudgetBody) {
     hotel: { name: hotel.name, year, room_count: hotel.room_count, reporting_currency: hotel.reporting_currency, adr_currency: body.adr_currency ?? hotel.reporting_currency },
     months: body.months, channels: body.channels, expenses: body.expenses,
   };
-  return { input, result: calculateBudget(input) }; // a business-rule error throws BudgetInputError
+  const result = calculateBudget(input); // a business-rule error throws BudgetInputError
+  return { input: { ...input, sources: body.sources ?? {}, assumptions: body.assumptions ?? {} } as ApiInput, result };
 }
 
 const KEY = new Map(ALL_KEYS.map((k) => [k.key, k]));
@@ -128,8 +135,8 @@ export async function openRevision(db: Db, budgetId: string, r: { reason: string
   return tx(db, [hotelId], async (c) => {
     const v = await activeVersion(c, budgetId);
     if (v.status !== 'approved') throw new BudgetError('conflict', 'A revision is only opened on an approved budget; update the draft directly.');
-    const old: ApiInput = v.input;
-    const newBody: BudgetBody = body ?? { months: old.months, channels: old.channels, expenses: old.expenses, adr_currency: old.hotel.adr_currency };
+    const old = v.input as ApiInput & Pick<BudgetBody, 'sources' | 'assumptions'>;
+    const newBody: BudgetBody = body ?? { months: old.months, channels: old.channels, expenses: old.expenses, adr_currency: old.hotel.adr_currency, sources: old.sources, assumptions: old.assumptions };
     const { input, result } = compute(await getHotel(c, hotelId), v.year, newBody);
     await c.query("update budget_version set status='archived', updated_at=now() where id=$1", [v.id]);
     const n = await c.query(

@@ -145,3 +145,16 @@ describe('API', () => {
     expect((await app.inject({ method: 'GET', url: `/v1/hotels/${hotel}/performance`, headers: bearer(owner.token) })).statusCode).toBe(400);
   });
 });
+
+describe('value sources (K-02)', () => {
+  it('sources and assumptions are stored with the budget and do not change the result', async () => {
+    const { getBudget, updateDraft } = await import('../src/modules/budget/repository.js');
+    const before = await getBudget(db, budgetId);
+    const months = before.active_version.input.months;
+    await updateDraft(db, budgetId, { months, sources: { 'months.0.adr': { src: 'user', by: 'Cenk', was: 110, was_src: 'pms' } }, assumptions: { adr_change: 0.08 } });
+    const after = await getBudget(db, budgetId);
+    expect(after.active_version.input.sources).toEqual({ 'months.0.adr': { src: 'user', by: 'Cenk', was: 110, was_src: 'pms' } });
+    expect(after.active_version.input.assumptions).toEqual({ adr_change: 0.08 });
+    expect(after.active_version.result.lines.R01).toEqual(before.active_version.result.lines.R01);
+  });
+});

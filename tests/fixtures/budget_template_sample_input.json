@@ -1,0 +1,348 @@
+{
+  "_aciklama": "ÖRNEK GİRDİ. Rakamlar uydurmadır; yalnızca biçimi göstermek içindir. Gerçek bütçede hiçbir değer buradan kopyalanmaz.",
+  "otel": {
+    "ad": "Örnek Butik Otel (Alaçatı)",
+    "yil": 2027,
+    "oda_sayisi": 14,
+    "raporlama_pb": "EUR",
+    "adr_pb": "EUR",
+    "versiyon": 1,
+    "durum": "Taslak",
+    "hazirlayan": "Cenk",
+    "tarih": "2026-12-03"
+  },
+  "aylar": [
+    {
+      "acik_gun": 0,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 0,
+      "adr": 0,
+      "diger_gelir": 0,
+      "kur": 56.0
+    },
+    {
+      "acik_gun": 0,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 0,
+      "adr": 0,
+      "diger_gelir": 0,
+      "kur": 56.8
+    },
+    {
+      "acik_gun": 0,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 0,
+      "adr": 0,
+      "diger_gelir": 0,
+      "kur": 57.6
+    },
+    {
+      "acik_gun": 15,
+      "kapali_oda_gecesi": 14,
+      "doluluk": 40,
+      "adr": 110,
+      "diger_gelir": 0,
+      "kur": 58.4
+    },
+    {
+      "acik_gun": 31,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 58,
+      "adr": 135,
+      "diger_gelir": 400,
+      "kur": 59.2
+    },
+    {
+      "acik_gun": 30,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 78,
+      "adr": 175,
+      "diger_gelir": 900,
+      "kur": 60.0
+    },
+    {
+      "acik_gun": 31,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 92,
+      "adr": 230,
+      "diger_gelir": 1500,
+      "kur": 60.8
+    },
+    {
+      "acik_gun": 31,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 95,
+      "adr": 245,
+      "diger_gelir": 1600,
+      "kur": 61.6
+    },
+    {
+      "acik_gun": 30,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 75,
+      "adr": 170,
+      "diger_gelir": 800,
+      "kur": 62.4
+    },
+    {
+      "acik_gun": 31,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 48,
+      "adr": 125,
+      "diger_gelir": 300,
+      "kur": 63.2
+    },
+    {
+      "acik_gun": 10,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 30,
+      "adr": 100,
+      "diger_gelir": 0,
+      "kur": 64.0
+    },
+    {
+      "acik_gun": 0,
+      "kapali_oda_gecesi": 0,
+      "doluluk": 0,
+      "adr": 0,
+      "diger_gelir": 0,
+      "kur": 64.8
+    }
+  ],
+  "kanallar": [
+    {
+      "ad": "Booking.com",
+      "pay": 45,
+      "komisyon": 18
+    },
+    {
+      "ad": "Expedia",
+      "pay": 10,
+      "komisyon": 20
+    },
+    {
+      "ad": "Airbnb",
+      "pay": 10,
+      "komisyon": 15
+    },
+    {
+      "ad": "Direkt",
+      "pay": 35,
+      "komisyon": 0
+    }
+  ],
+  "giderler": [
+    {
+      "kategori": "Housekeeping personeli",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        0,
+        0,
+        0,
+        120000,
+        240000,
+        300000,
+        360000,
+        360000,
+        300000,
+        240000,
+        120000,
+        0
+      ],
+      "not": "Sezonda 3, zirvede 4 kişi"
+    },
+    {
+      "kategori": "Temizlik malzemesi ve çamaşır",
+      "davranis": "degisken",
+      "pb": "TRY",
+      "aylik": [
+        0,
+        0,
+        0,
+        700,
+        700,
+        700,
+        700,
+        700,
+        700,
+        700,
+        700,
+        0
+      ],
+      "not": "Satılan oda gecesi başına"
+    },
+    {
+      "kategori": "Enerji ve su",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        12000,
+        12000,
+        12000,
+        37500,
+        60000,
+        90000,
+        127500,
+        135000,
+        82500,
+        52500,
+        30000,
+        12000
+      ]
+    },
+    {
+      "kategori": "Kira / bina",
+      "davranis": "sabit",
+      "pb": "EUR",
+      "aylik": [
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000
+      ]
+    },
+    {
+      "kategori": "Bakım ve onarım",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        0,
+        30000,
+        60000,
+        40000,
+        15000,
+        15000,
+        15000,
+        15000,
+        15000,
+        15000,
+        10000,
+        0
+      ]
+    },
+    {
+      "kategori": "Yazılım ve abonelikler",
+      "davranis": "sabit",
+      "pb": "EUR",
+      "aylik": [
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150,
+        150
+      ]
+    },
+    {
+      "kategori": "Pazarlama",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        0,
+        15000,
+        25000,
+        25000,
+        20000,
+        15000,
+        10000,
+        10000,
+        10000,
+        5000,
+        0,
+        0
+      ]
+    },
+    {
+      "kategori": "Sigorta",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000,
+        6000
+      ]
+    },
+    {
+      "kategori": "Muhasebe ve danışmanlık",
+      "davranis": "sabit",
+      "pb": "TRY",
+      "aylik": [
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500,
+        7500
+      ]
+    }
+  ],
+  "varsayimlar": [
+    {
+      "konu": "Sezon",
+      "deger": "16 Nisan – 10 Kasım",
+      "kaynak": "Otel sahibi"
+    },
+    {
+      "konu": "Doluluk ve ADR",
+      "deger": "Geçen yılın aylık verisi +%8 ADR",
+      "kaynak": "Cenk",
+      "not": "Geçen yıl temmuz ADR 212 €"
+    },
+    {
+      "konu": "Bütçe kuru",
+      "deger": "Ocak 56,0 TL, ayda +0,8 TL",
+      "kaynak": "Öneri",
+      "not": "PB-03"
+    },
+    {
+      "konu": "Giderlerde KDV",
+      "deger": "KDV hariç",
+      "kaynak": "Cenk",
+      "not": "S-09 teyit edilecek"
+    }
+  ],
+  "kararlar": [
+    {
+      "kural": "Nisan açılış haftası",
+      "aciklama": "Açılıştan önceki 1 hafta tüm odalar bakımda sayılır ve satışa açık oda gecesinden düşülür",
+      "durum": "Öneri"
+    }
+  ],
+  "acik_sorular": [
+    {
+      "soru": "Kanal komisyon oranları sözleşmeden teyit edilecek",
+      "kime": "Otel sahibi",
+      "ref": "S-24"
+    }
+  ]
+}
