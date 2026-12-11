@@ -47,3 +47,16 @@ Cevap gelince ilgili ADR ve sözleşme dosyası güncellenir, satır "Cevapland�
 | # | Soru | Durum |
 |---|---|---|
 | K1 | Dış PMS'te misafir kişisel verisi saklanmaz, yalnızca anonim özet (gece geliri, oda gecesi) tutulur: onaylıyor muyuz? | Öneri, onay bekliyor |
+
+## Sesli asistan / çağrı merkezi (ADR-005, 11 Aralık)
+
+- **A1** (Cenk) Telefonu kim karşılar: yalnızca otel personeli mi, GinaHotel merkez çağrı ekibi de olacak mı?
+- **A2** (Cenk) Asistanın cevaplayacağı konular ve otel bilgi bankası şablonu.
+- **A3** (Cenk) Telefonla tutma süresi (görüşme içi / sonrası) ve ön ödeme oranı.
+- **A4** (Cenk) Diller: TR + EN zorunlu mu; DE, RU?
+- **A5** (Cenk) Grup eşiği, mesai saatleri, geri arama süresi sözü.
+- **A6** (Sen + Cenk) Ses kaydı açık mı, yalnızca özet mi?
+- **H7** (Hukukçu) Sesli asistan duyurusu, aydınlatma, kayıt/döküm saklama süresi, yurt dışı platform için standart sözleşme.
+- **T7** (Verimor / Netgsm) SIP hattını yurt dışı ses platformuna bağlama, aktarma (SIP REFER), dakika ücreti.
+- **T8** (ElevenLabs / Retell) Türkçe kalite, Claude bağlama, AB veri bölgesi, kayıt kapatma, fiyat.
+- **T9** (Meta) Türkiye WhatsApp şablon (utility) mesaj ücreti.

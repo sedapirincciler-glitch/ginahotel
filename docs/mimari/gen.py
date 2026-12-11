@@ -34,7 +34,7 @@ o.append('<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidt
 
 # clients
 label(20,22,'İstemciler','zt')
-cl=[('Sahip paneli','Web, mobil öncelikli'),('Resepsiyon','Housekeeping, mobil web'),('Misafir web','Rezervasyon, check-in'),('Misafir mesajlaşma','WhatsApp, AI sohbet'),('Dış geliştirici','Açık API, webhook')]
+cl=[('Sahip paneli','Web, mobil öncelikli'),('Resepsiyon','Housekeeping, mobil web'),('Misafir web','Rezervasyon, check-in'),('Misafir mesaj, telefon','WhatsApp, sohbet, sesli AI'),('Dış geliştirici','Açık API, webhook')]
 for i,(t,s) in enumerate(cl):
     x=20+i*208; box(x,34,188,58,'cl',t,s); line(x+94,94,x+94,124)
 # gateway
@@ -46,7 +46,7 @@ label(36,226,'GinaHotel platformu · modüler monolit (web + worker, tek imaj)',
 o.append('<rect class="grp" x="36" y="238" width="988" height="196" rx="8"/>')
 label(50,258,'Alan modülleri · her modül kendi tablolarının sahibi, birbirini olaylarla tetikler','zs')
 mods=[('pms','PMS çekirdeği','Oda, fiyat, rezervasyon defteri','Folyo, housekeeping, KBS'),('rm','Self rezervasyon','Teklif, 15 dk tutma','Fazla satış kilidi'),('ss','Self servis','Online check-in, kimlik','Kapı kodu, KBS'),('bt','Bütçe ve P&L','Bütçe, gerçekleşen','Ay ve yıl sonu kâr tahmini'),
-      ('kpi','KPI ve raporlama','Doluluk, ADR, RevPAR','Günlük, haftalık, aylık'),('gy','Gelir yönetimi','Fiyat önerisi','Sahip onayıyla yayın'),('rv','Review manager','Yorum toplama, analiz','Yanıt taslağı'),('ai','AI ajan orkestratörü','Sahip, misafir, gelir ajanları','Araç çağrıları, onay')]
+      ('kpi','KPI ve raporlama','Doluluk, ADR, RevPAR','Günlük, haftalık, aylık'),('gy','Gelir yönetimi','Fiyat önerisi','Sahip onayıyla yayın'),('rv','Review manager','Yorum toplama, analiz','Yanıt taslağı'),('ai','AI ajan orkestratörü','Sahip, misafir, sesli ajan','Araç çağrıları, insana aktarma')]
 for i,(id,t,s,s2) in enumerate(mods):
     r,c=divmod(i,4); x=50+c*244; y=270+r*82
     box(x,y,228,72,'md',t,s,s2,id=id)
@@ -69,13 +69,13 @@ label(40,770,'Kart verisi platforma hiç girmez · biyometri saklanmaz · yurt d
 # externals
 o.append('<rect class="bd ext" x="1080" y="128" width="300" height="812" rx="10"/>')
 label(1096,150,'Dış sistemler (yalnızca adaptörlerle)','zt')
-ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Otelin özel entegratörü'),('pos','Restoran POS, yazar kasa','Odaya yolla · Faz 2'),('ya','Yasal bildirim','KBS (entegratör), TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kapı kilidi, anahtar kutusu','Seam · TTLock, Nuki, KeyNest'),('kd','Kimlik doğrulama, tarayıcı','Sumsub · resepsiyon tarayıcısı'),('ll','Yapay zekâ','Claude API'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
+ex=[('cm','Kanal yöneticileri','Channex, SiteMinder → OTA’lar'),('dp','Dış PMS','Elektraweb, Opera, Sedna, Mews'),('od','Ödeme','iyzico · link, depozito, iade'),('ef','e-Fatura, e-Arşiv','Otelin özel entegratörü'),('pos','Restoran POS, yazar kasa','Odaya yolla · Faz 2'),('ya','Yasal bildirim','KBS (entegratör), TGA'),('ms','Mesajlaşma','WhatsApp, SMS, e-posta'),('kl','Kapı kilidi, anahtar kutusu','Seam · TTLock, Nuki, KeyNest'),('kd','Kimlik doğrulama, tarayıcı','Sumsub · resepsiyon tarayıcısı'),('ll','Yapay zekâ','Claude API'),('tel','Sesli asistan, telefon','Ses AI platformu · TR operatör SIP'),('yo','Yorum kaynakları','Booking, Google, TripAdvisor'),('kr','Kur','TCMB')]
 for i,(id,t,s) in enumerate(ex):
-    box(1096,164+i*62,268,54,'ex',t,s,id=id)
+    box(1096,162+i*58,268,50,'ex',t,s,id=id)
 # bus -> externals
 o.append('<path class="ln thick" d="M1026 490 L1078 490" marker-start="url(#ah)" marker-end="url(#ah)"/>')
 # channel->extpms in mode B
-o.append('<g id="dagitim" class="fade"><path class="ln dash" d="M1364 194 C1392 194 1392 265 1364 265" fill="none" marker-start="url(#ah)" marker-end="url(#ah)"/></g>')
+o.append('<g id="dagitim" class="fade"><path class="ln dash" d="M1364 187 C1392 187 1392 245 1364 245" fill="none" marker-start="url(#ah)" marker-end="url(#ah)"/></g>')
 # infra
 box(20,810,1020,78,'inf','Altyapı · Türkiye’de barındırma','web + worker konteyneri (aynı imaj) · PostgreSQL + şifreli yedek · GitHub, CI (test → imaj)','Gözlem: yapılandırılmış log (kişisel veri maskeli), sağlık uç noktası, entegrasyon sağlık paneli')
 o.append('</svg>')

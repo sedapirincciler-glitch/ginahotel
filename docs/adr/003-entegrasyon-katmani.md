@@ -30,6 +30,7 @@ Yön: **→** bizden dışarı, **←** dışarıdan bize, **↔** iki yönlü. 
 | 15 | **Wi-Fi / 5651** | Erişim kayıtları (yasal) | ← | Seçilecek | 3 | ⬜ | Cihaz/IP |
 | 15b | **Restoran/bar POS, yazar kasa ("odaya yolla")** | Harcamayı oda hesabına yazma | ← | POS firmaları bize bağlanır (açık API uç noktası) | 2 | 🟡 `sozlesmeler/oda-hesabi.ts` | Misafir adı (kısaltılmış) |
 | 16 | **Kendi açık API'miz + giden webhook** | Dış geliştiriciler, fizibilite `model.json` API'si, otelin diğer sistemleri | → | — | 2 | ⬜ | Otel izniyle |
+| 18 | **Sesli asistan / çağrı merkezi** | Telefonu AI karşılar: bilgi, müsaitlik, fiyat, tutma, ödeme linki; çözemezse insana aktarır (ADR-005) | ↔ | Ses platformu: ElevenLabs / Retell (PoC); hat: TR operatör SIP (Verimor, Netgsm) | 2 | 🟡 `sozlesmeler/ses.ts` | Arayan no, çağrı özeti · ses yurt dışı olabilir |
 | 17 | **Şablon tabloları** (Cenk) | Bütçe/fizibilite kuralları → `model.json` | ← | Claude Sheets / Google Sheets | — | (skill ile) | Yok |
 
 ## 2. Karar: tek bir entegrasyon katmanı + iç olay yolu

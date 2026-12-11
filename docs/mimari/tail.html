@@ -27,7 +27,7 @@ td:first-child{font-weight:600;white-space:nowrap}
 <li>Yasal bildirimler (KBS, TGA) iş kuyruğundan, tekil anahtarla gider: aynı misafir ya da aynı gün iki kez bildirilmez. Dış PMS kullanan otelde bildirimi kimin yapacağı otel ayarıyla belirlenir.</li>
 <li>HotelRunner ile hiçbir alanda entegrasyon yok.</li>
 </ol>
-<p style="color:var(--mut);font-size:14px;margin-top:16px">Kaynak: ADR-002, ADR-003, Sistem_Mimarisi.md · 10 Aralık 2026 · Taslak</p>
+<p style="color:var(--mut);font-size:14px;margin-top:16px">Kaynak: ADR-002, ADR-003, ADR-005, Sistem_Mimarisi.md · 10 Aralık 2026 · Taslak</p>
 </section>
 
 <script>
@@ -40,6 +40,8 @@ A:[["OTA rezervasyonu","OTA → kanal yöneticisi → webhook → adaptör (ente
 ["Bütçe ve P&L","Defter → gece geliri → KPI → kâr tahmini → rapor e-postası","Gece geliri, KPI","e","Tam"],
 ["Review manager","Yorum kaynakları → analiz → konaklama eşleşmesi → yanıt taslağı → sahip onayı","Yorum, analiz","e","Tam"],
 ["AI ajanlar","Sahip/misafir → orkestratör → modül API’leri (araç) → Claude API; yazma işlemi onayla","Konuşma özeti","e","Tam"],
+["Sesli asistan (telefon)","Misafir arar → otelin numarası yönlendirir → TR operatör (SIP) → sesli AI platformu → araç çağrıları (bilgi, müsaitlik, fiyat, tutma) → API. Çözemezse özetle otelin resepsiyonuna ya da nöbetçisine aktarır; açılmazsa geri arama görevi","Çağrı özeti ve sonucu; ses kaydı varsayılan kapalı","x","Faz 2"],
+["Telefonda ödeme linki","Sesli ajan → tutma (müsaitlik düşer, kanallara gider) → ödeme sayfası linki → WhatsApp şablon mesajı (olmazsa SMS) → misafir 3D Secure ile öder → imzalı bildirim → onay. Süre dolarsa tutma düşer. Kart numarası telefonda asla alınmaz","Tutma, ödeme belirteci","x","Faz 2"],
 ["Misafirden tahsilat","Folyo → entegrasyon katmanı → ödeme adaptörü → iyzico (ödeme linki ya da 3D Secure sayfası) → imzalı bildirim → folyo kapanır","Tutar, ödeme belirteci; kart verisi yok","e","Tam"],
 ["Depozito (provizyon)","Online check-in → iyzico provizyon (bloke) → çıkışta harcanan kadar kapama, kalanı serbest","Provizyon belirteci","e","Tam"],
 ["POS, nakit, havale, OTA tahsilatı","Sağlayıcı yok: folyoya elle kayıt. OTA tahsil ettiyse misafirden istenmez; sanal kart ilk sürümde POS'tan çekilir","Tahsilat kaydı","e","Tam"],
@@ -56,6 +58,7 @@ B:[["OTA rezervasyonu","Kanal yöneticisi → dış PMS (bizden geçmez); dış 
 ["Bütçe ve P&L","Dış PMS → gece bazlı gelir ve oda gecesi özeti → KPI → kâr tahmini","Gece geliri özeti","s","Çalışır"],
 ["Review manager","Yorum kaynakları → analiz; konaklama eşleşmesi için dış PMS’e anlık sorgu","Yorum, analiz","s","Çalışır"],
 ["AI ajanlar","Misafir verisi araç çağrısında dış PMS’ten anlık çekilir, saklanmaz","Konuşma özeti","s","Çalışır"],
+["Sesli asistan (telefon)","Bilgi soruları ve insana aktarma çalışır; müsaitlik dış PMS’ten anlık okunur. Tutma ve ödeme linki yalnızca dış PMS rezervasyon yazmayı destekliyorsa","Çağrı özeti","x","Şartlı, Faz 2"],
 ["Misafirden tahsilat","Ödeme linki bizden gönderilebilir (iyzico); sonuç dış PMS folyosuna yazılır, PMS izin vermiyorsa otelci elle işler","Ödeme belirteci","x","Şartlı"],
 ["Depozito (provizyon)","Self check-in ile çalışır; kapama tutarı dış PMS folyosundan okunur (destekliyorsa)","Provizyon belirteci","x","Şartlı"],
 ["POS, nakit, havale, OTA tahsilatı","Dış PMS'te yönetilir; bize gelmez","—","x","Onlarda"],

@@ -4,7 +4,7 @@
  */
 export type Alan =
   | 'kanal_yoneticisi' | 'pms' | 'odeme' | 'efatura' | 'kbs' | 'tga' | 'mesaj' | 'eposta' | 'kur' | 'muhasebe'
-  | 'kimlik_dogrulama' | 'kilit' | 'llm' | 'rakip_fiyat' | 'etkinlik' | 'yorum' | 'wifi';
+  | 'kimlik_dogrulama' | 'kilit' | 'llm' | 'ses' | 'rakip_fiyat' | 'etkinlik' | 'yorum' | 'wifi';
 
 export interface SaglayiciBilgisi {
   alan: Alan;
