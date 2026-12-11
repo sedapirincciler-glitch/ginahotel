@@ -28,6 +28,7 @@ import { approve, BudgetError, createBudget, getBudget, listBudgets, openRevisio
 import { BudgetInputError } from '../../../src/modules/budget/types.js';
 import { listModules, moduleGate, ModuleError, setModule } from '../../../src/modules/platform/modules.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
+import * as prop from '../../../src/modules/property/property.js';
 import { createHash } from 'node:crypto';
 import { calculateBudget } from '../../../src/api/v1/budgets.js';
 
@@ -99,6 +100,10 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // property profile "Tesisim" (ADR-016)
+  ['GET', '/v1/hotels/:hotelId/property', (ctx, p) => inHotel(ctx, p, (c, h) => prop.getProfile(c, h))],
+  ['PUT', '/v1/hotels/:hotelId/property', (ctx, p, b) => inHotel(ctx, p, (c, h) => prop.saveProfile(c, h, b, ctx.user.id))],
+  ['PUT', '/v1/hotels/:hotelId/property/room-types/:id', (ctx, p, b) => inHotel(ctx, p, (c, h) => prop.saveRoomTypeFeatures(c, h, p.id, b))],
   // tasks and housekeeping (ADR-015)
   ['GET', '/v1/hotels/:hotelId/room-board', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => tk.roomBoard(c, h, q.date))],
   ['PATCH', '/v1/hotels/:hotelId/housekeeping/rooms/:roomId', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => tk.setRoomStatus(c, h, p.roomId, b, ctx.user.id)); if (r.ready) await ck.issuePinsForRoom(ctx.db, H(ctx, p), r.ready); return { ok: true }; }],
@@ -283,6 +288,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof prop.PropertyError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof tk.TaskError) return { status: ({ not_found: 404, invalid_state: 409, invalid_request: 422 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof ModuleError) return { status: e.code === 'unknown_module' ? 404 : 409, body: { error: `module_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof BudgetInputError) return { status: 422, body: { error: 'invalid_budget_input', message: e.message, params: {} } };

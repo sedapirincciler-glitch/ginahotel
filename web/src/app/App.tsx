@@ -13,10 +13,11 @@ import { Budget } from './Budget.js';
 import { CheckinPage } from './Checkin.js';
 import { GuestPhone } from './GuestPhone.js';
 import { HousekeepingPage, TasksPage } from './Tasks.js';
+import { PropertyPage } from './Property.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules'] as const;
+const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'property', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -110,6 +111,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'phone' && props.demo && <GuestPhone />}
           {page === 'performance' && <Performance />}
           {page === 'budget' && <Budget />}
+          {page === 'property' && <PropertyPage canEdit={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'rates' && <Rates />}
           {page === 'setup' && <SetupPage />}
           {page === 'channel' && props.demo && <ChannelSimulator />}

@@ -310,3 +310,13 @@ details.settings{margin-top:20px}details.settings summary{cursor:pointer;font-we
 .g-card textarea{width:100%;font:inherit;border:1.5px solid #e3e7ee;border-radius:10px;padding:10px}
 @media (max-width:640px){.task-card{flex-wrap:wrap}.tc-act{flex:1}.room-grid{grid-template-columns:1fr 1fr}}
 @media (max-width:640px){.kpi-row{grid-template-columns:1fr 1fr;gap:8px}.kpi{padding:10px 12px}.kpi b{font-size:20px}}
+
+/* property "Tesisim" (ADR-016) */
+.pr-score{display:grid;gap:6px;margin-bottom:16px}.pr-score .bar{height:8px;border-radius:4px;background:var(--panel);margin-top:6px;overflow:hidden}.pr-score .bar i{display:block;height:100%;background:var(--green)}
+.pr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}.pr-grid fieldset{display:grid;gap:10px;align-content:start}
+.pr-grid legend{font-weight:800;padding:0 4px}.pr-grid textarea{width:100%;font:inherit}.pr-checks{display:grid;gap:8px}
+.chips-pick{display:flex;flex-wrap:wrap;gap:6px}.chips-pick button{min-height:34px;border-radius:99px;font-size:13.5px}.chips-pick button.on{border-color:var(--green);color:var(--green);background:color-mix(in srgb,var(--green) 8%,transparent)}
+.chips-pick.small button{min-height:30px;font-size:12.5px}.pr-h2{margin:22px 0 10px;font-size:20px}
+.g-pre{white-space:pre-line;margin:6px 0 0}.g-card details summary{cursor:pointer;font-weight:700;color:#1f5eff}
+@media (max-width:640px){.pr-grid{grid-template-columns:1fr}}
+.pr-grid textarea,.mod textarea{font:inherit;font-weight:400;font-size:15px;line-height:1.45;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}

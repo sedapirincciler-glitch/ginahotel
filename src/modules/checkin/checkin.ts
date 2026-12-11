@@ -28,6 +28,7 @@ import type { MessagingProvider } from '../../integration/contracts/messaging.js
 import type { AdapterContext } from '../channel/types.js';
 import { openAlert } from '../pms/reservations.js';
 import { autoAssign, checkIn } from '../pms/operations.js';
+import { guestInfo } from '../property/property.js';
 
 export class CheckinError extends Error {
   constructor(public code: 'not_found' | 'invalid_state' | 'consent_required' | 'not_configured' | 'too_many_attempts', message: string, public params: Record<string, unknown> = {}) { super(message); }
@@ -160,6 +161,8 @@ export async function guestView(db: Db, token: string) {
       balance: ota ? 0 : Math.max(0, Math.round(balance * 100) / 100), paid_by_ota: ota,
       door: v.pin_sent_at ? { valid_from: v.pin_valid_from, valid_to: v.pin_valid_to } : null,
       pin_from: PIN_FROM, guests,
+      // P-01, P-04: hotel information; Wi-Fi and the house manual only once the door code is sent
+      info: { tr: await guestInfo(c, k.hotel_id, 'tr', !!v.pin_sent_at), en: await guestInfo(c, k.hotel_id, 'en', !!v.pin_sent_at) },
     };
   });
 }

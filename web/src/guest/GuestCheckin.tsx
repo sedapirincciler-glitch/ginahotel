@@ -85,6 +85,7 @@ export function GuestCheckin({ api, token, locale: initial, provider, onCheckout
           {guests.some((g) => g.status === 'manual_review') && <p className="g-warn">{t('g.review')}</p>}
           {!v.door && (next ? <button className="g-btn" disabled={busy} onClick={() => startGuest(next.ordinal)}>{t('g.verifyGuest', { n: next.ordinal })}</button>
             : allDone ? <button className="g-btn" onClick={() => setStep('arrival')}>{v.arrival_window ? t('g.changeArrival') : t('g.continue')}</button> : null)}
+          {v.door && v.info?.[locale] && <StayInfo info={v.info[locale]} t={t} />}
           {v.door && <GuestRequest api={api} token={token} t={t} />}
           <p className="g-muted small">{t('g.privacyShort')}</p>
         </div>
@@ -187,6 +188,21 @@ function GuestRequest({ api, token, t }: { api: Api; token: string; t: (k: strin
         </>
       )}
       {sent && <button className="g-link" onClick={() => setSent(false)}>{t('g.req.another')}</button>}
+    </div>
+  );
+}
+
+/** P-04: Wi-Fi and the house manual, once the door code has been sent */
+function StayInfo({ info, t }: { info: any; t: (k: string, p?: Record<string, unknown>) => string }) {
+  return (
+    <div className="g-card">
+      <b>{t('g.info.title')}</b>
+      {info.wifi && <div className="g-row"><span>{t('g.info.wifi')}</span><b>{info.wifi.name}</b></div>}
+      {info.wifi?.password && <div className="g-row"><span>{t('g.info.password')}</span><b>{info.wifi.password}</b></div>}
+      <div className="g-row"><span>{t('g.info.checkout')}</span><b>{info.check_out_until}</b></div>
+      {info.breakfast && <div className="g-row"><span>{t('g.info.breakfast')}</span><b>{info.breakfast}</b></div>}
+      {info.quiet && <div className="g-row"><span>{t('g.info.quiet')}</span><b>{info.quiet}</b></div>}
+      {info.house_manual && <details><summary>{t('g.info.manual')}</summary><p className="g-pre">{info.house_manual}</p></details>}
     </div>
   );
 }

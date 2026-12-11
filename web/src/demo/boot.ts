@@ -19,6 +19,7 @@ import { handle, type DemoContext } from './server.js';
 import { seedHistory } from './history.js';
 import * as ck from '../../../src/modules/checkin/checkin.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
+import * as prop from '../../../src/modules/property/property.js';
 import { fakeIdentity, fakeKbs, fakeLock, fakeMessaging, newFakeIdentityState, newFakeKbsState, newFakeLockState, newFakeMessagingState, completeFakeIdentity } from '../../../src/integration/adapters/fake-checkin.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 
@@ -205,6 +206,22 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const l = await ck.sendLink(db, hotelId, await byName('Olivia Brown'), ctx.ci.baseUrl);
     for (let i = 0; i < 3; i++) await verify(tokenOf(l.link), 1, 'low_face_match', 'Olivia', 'Brown');
   }
+  // the hotel information (ADR-016): mostly filled in, a few gaps to show what is missing
+  await tx(db, [hotelId], async (c) => {
+    await prop.saveProfile(c, hotelId, {
+      description: { tr: 'Alaçatı’nın taş evlerinden birinde 12 odalı butik otel. Bahçede havuz, sabahları ev yapımı kahvaltı; çarşıya 5 dakika yürüme.', en: 'A 12-room boutique hotel in one of Alaçatı’s stone houses. A pool in the garden, home-made breakfast; a 5-minute walk to the bazaar.' },
+      address: 'Kemalpaşa Caddesi No. 48', city: 'Alaçatı, Çeşme / İzmir', latitude: 38.2817, longitude: 26.3747, phone: '+90 232 000 00 00', email: 'info@tas-konak.example',
+      directions: { tr: 'Çeşme yolundan Alaçatı girişine dönün; otoparkımız Kemalpaşa Caddesi’nin başında, otelin arka kapısındadır.' },
+      check_in_from: '14:00', check_out_until: '11:00', breakfast_from: '08:30', breakfast_until: '11:00', quiet_from: '23:00', quiet_until: '08:00',
+      children_allowed: true, child_min_age: 7, pets_allowed: false, smoking_allowed: false, events_allowed: false,
+      extra_rules: { tr: 'Havuz 09:00–20:00 arası açıktır. Bahçede cam bardak kullanılmaz.', en: 'The pool is open 09:00–20:00. No glass by the pool.' },
+      amenities: ['wifi', 'parking', 'pool', 'breakfast', 'air_conditioning', 'garden', 'terrace', 'non_smoking', 'luggage_storage'],
+      wifi_name: 'TasKonak-Misafir', wifi_password: 'alacati2026',
+      house_manual: { tr: 'Kapı kodu odanızın kilidinde çalışır; çıkışta otomatik iptal olur.\nKlima kumandası komodinin çekmecesinde.\nPlaj havluları resepsiyon dolabında, oda kodunuzla açılır.\nAcil durumda: +90 532 000 00 00 (Cenk).', en: 'Your door code works on your room lock and is cancelled at check-out.\nThe AC remote is in the bedside drawer.\nBeach towels are in the lobby locker; your room code opens it.\nEmergency: +90 532 000 00 00 (Cenk).' },
+    }, userId);
+    await prop.saveRoomTypeFeatures(c, hotelId, T.STD.type, { size_m2: 22, beds: '1 çift kişilik', view: 'Bahçe', amenities: ['air_conditioning', 'safe', 'kettle', 'hairdryer', 'rain_shower'] });
+    await prop.saveRoomTypeFeatures(c, hotelId, T.DLX.type, { size_m2: 30, beds: '1 king ya da 2 tek', view: 'Havuz', amenities: ['air_conditioning', 'minibar', 'safe', 'coffee_machine', 'hairdryer', 'balcony', 'rain_shower'] });
+  });
   // tasks and housekeeping (ADR-015): two staff members, today's work, and last week's history for the measures
   {
     const member = async (email: string, name: string) => {
