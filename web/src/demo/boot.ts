@@ -1,0 +1,169 @@
+/**
+ * Starts the demo: migrations, adapters (fake channel manager, fake payment provider) and a sample hotel.
+ * Everything below is sample data, made up for the demo.
+ */
+import type { PGlite } from '@electric-sql/pglite';
+import { tx } from '../../../src/db.js';
+import { register } from '../../../src/integration/registry.js';
+import { registerAdapter } from '../../../src/modules/channel/registry.js';
+import { fakeAdapter, type FakeState } from '../../../src/modules/channel/adapters/fake.js';
+import { fakePaymentProvider, newFakePaymentState } from '../../../src/integration/adapters/fake-payment.js';
+import * as setup from '../../../src/modules/pms/setup.js';
+import * as ops from '../../../src/modules/pms/operations.js';
+import { ensureFolio, postLine } from '../../../src/modules/folio/folio.js';
+import { hold, startPayment } from '../../../src/modules/booking/engine.js';
+import { completeFakePayment } from '../../../src/integration/adapters/fake-payment.js';
+import { receivePaymentWebhook } from '../../../src/modules/booking/engine.js';
+import { pgliteDb, migrateInBrowser } from './pglite-db.js';
+import { handle, type DemoContext } from './server.js';
+import type { BookingEvent } from '../../../src/modules/channel/types.js';
+
+export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+export async function bootDemo(pg: PGlite, migrations: [string, string][], onStep: (s: string) => void = () => {}) {
+  onStep('schema');
+  await migrateInBrowser(pg, migrations);
+  const db = pgliteDb(pg);
+
+  const channelState: FakeState = { roomTypes: [], ratePlans: [], pushes: [], queue: [], acked: [] };
+  const paymentState = newFakePaymentState();
+  try { registerAdapter('fake', () => fakeAdapter(channelState)); } catch { /* already registered (reset) */ }
+  try { register({ domain: 'payment', provider: 'fake', name: 'Demo payment', credentialFields: [], hasSandbox: true, dataLocation: 'TR' } as any, () => fakePaymentProvider(paymentState)); } catch { /* idem */ }
+
+  onStep('hotel');
+  const hotelId = (await db.query(
+    `insert into hotel (name, room_count, reporting_currency, vat_rate, accommodation_tax_rate, time_zone) values ('Alaçatı Taş Konak', 12, 'EUR', 0.10, 0.02, 'Europe/Istanbul') returning id`)).rows[0].id as string;
+  const userId = (await db.query(`insert into app_user (email, name, totp_enabled) values ('demo@ginahotel.com', 'Cenk', true) returning id`)).rows[0].id as string;
+  await db.query(`insert into membership (user_id, hotel_id, role) values ($1, $2, 'owner')`, [userId, hotelId]);
+  const today = (await db.query(`select (now() at time zone 'Europe/Istanbul')::date::text d`)).rows[0].d as string;
+
+  const ids = await tx(db, [hotelId], async (c) => {
+    const types = [
+      { code: 'STD', name: 'Standart Oda', a: 2, ch: 0, rooms: ['101', '102', '103', '104', '105'], base: 110 },
+      { code: 'DLX', name: 'Deluxe Bahçe', a: 2, ch: 1, rooms: ['201', '202', '203', '204'], base: 155 },
+      { code: 'SUI', name: 'Taş Suit', a: 3, ch: 1, rooms: ['301', '302', '303'], base: 235 },
+    ];
+    const out: Record<string, { type: string; flex: string; nr: string; rooms: string[] }> = {};
+    for (const t of types) {
+      const type = await setup.createRoomType(c, hotelId, { code: t.code, name: t.name, adultCapacity: t.a, childCapacity: t.ch });
+      const rooms: string[] = [];
+      for (const n of t.rooms) rooms.push(await setup.createRoom(c, hotelId, { roomTypeId: type, number: n }));
+      const flex = await setup.createRatePlan(c, hotelId, { roomTypeId: type, code: `${t.code}-FLEX`, name: 'Esnek', currency: 'EUR', refundable: true, prepaymentRatio: 0.3 });
+      const nr = await setup.createRatePlan(c, hotelId, { roomTypeId: type, code: `${t.code}-NR`, name: 'İade edilmez', currency: 'EUR', refundable: false, prepaymentRatio: 1 });
+      const from = addDays(today, -40), to = addDays(today, 180);
+      await setup.setRates(c, hotelId, flex, { from, to, price: String(t.base) });
+      await setup.setRates(c, hotelId, flex, { from, to, weekdays: [5, 6], price: String(Math.round(t.base * 1.2)) });
+      await setup.setRates(c, hotelId, nr, { from, to, price: String(Math.round(t.base * 0.9)) });
+      await setup.setRates(c, hotelId, nr, { from, to, weekdays: [5, 6], price: String(Math.round(t.base * 1.2 * 0.9)) });
+      out[t.code] = { type, flex, nr, rooms };
+    }
+    // New Year's Eve: minimum 2 nights
+    await setup.setRates(c, hotelId, out.SUI.flex, { from: addDays(today, 19), to: addDays(today, 20), minStay: 2 });
+
+    const channel = (await c.query(`insert into integration_connection (hotel_id, domain, provider, name) values ($1,'channel_manager','fake','Kanal yöneticisi (simülatör)') returning id`, [hotelId])).rows[0].id;
+    const payment = (await c.query(`insert into integration_connection (hotel_id, domain, provider, name) values ($1,'payment','fake','Demo ödeme') returning id`, [hotelId])).rows[0].id;
+    for (const [code, v] of Object.entries(out)) {
+      await c.query(`insert into channel_mapping (connection_id, hotel_id, kind, internal_id, external_id) values ($1,$2,'room_type',$3,$4), ($1,$2,'rate_plan',$5,$6), ($1,$2,'rate_plan',$7,$8)`,
+        [channel, hotelId, v.type, `RT-${code}`, v.flex, `RP-${code}-FLEX`, v.nr, `RP-${code}-NR`]);
+    }
+    return { types: out, channel, payment };
+  });
+
+  const ctx: DemoContext = { db, hotelId, channelConnectionId: ids.channel, paymentConnectionId: ids.payment, channelState, paymentState,
+    user: { id: userId, name: 'Cenk', email: 'demo@ginahotel.com' }, locale: 'tr' };
+
+  onStep('reservations');
+  const T = ids.types;
+  // OTA reservations: through the real channel ingest path, like a channel manager webhook
+  let n = 0;
+  const ota = async (channel: string, code: string, plan: 'FLEX' | 'NR', ci: number, co: number, guest: string, perNight: number, adults = 2) => {
+    const nights = co - ci;
+    const b: BookingEvent = { externalId: `${channel.slice(0, 3).toUpperCase()}-${48210 + ++n}`, revision: 1, status: 'new', channel,
+      arrival: addDays(today, ci), departure: addDays(today, co), currency: 'EUR', total: String(perNight * nights), taxIncluded: true,
+      commission: String(Math.round(perNight * nights * (channel === 'booking.com' ? 0.15 : channel === 'expedia' ? 0.18 : 0.03))),
+      bookedAt: new Date(Date.now() - (20 + n) * 86400000).toISOString(),
+      rooms: [{ remoteRoomTypeId: `RT-${code}`, remoteRatePlanId: `RP-${code}-${plan}`, adults, children: 0 }],
+      guest: { name: guest }, payment: { collectedBy: channel === 'airbnb' || plan === 'NR' ? 'ota' : 'hotel' } };
+    const r = await handle(ctx, 'POST', '/demo/channel/send', { booking: b, event_id: `ev-seed-${n}` });
+    return r.body.reservation_id as string;
+  };
+  const manual = async (code: string, ci: number, co: number, guest: string, channel: string, adults = 2) => {
+    const r = await handle(ctx, 'POST', `/v1/hotels/${hotelId}/reservations`, { check_in: addDays(today, ci), check_out: addDays(today, co),
+      room_type_id: T[code].type, rate_plan_id: T[code].flex, adults, children: 0, channel, guest: { name: guest } });
+    if (r.status !== 201) throw new Error(`seed manual: ${JSON.stringify(r.body)}`);
+    return r.body.id as string;
+  };
+  const web = async (code: string, ci: number, co: number, guest: string, plan: 'flex' | 'nr' = 'flex') => {
+    const h = await hold(db, hotelId, { checkIn: addDays(today, ci), checkOut: addDays(today, co), adults: 2, children: 0, roomTypeId: T[code].type,
+      ratePlanId: T[code][plan], guest: { name: guest, email: 'guest@example.com' }, idempotencyKey: `seed-web-${ci}-${guest}` });
+    const p = await startPayment(db, h.id, h.guestToken!, 'https://demo.ginahotel.com/thanks');
+    const pid = (await db.query('select provider_payment_id from payment where id = $1', [p.paymentId])).rows[0].provider_payment_id;
+    const w = completeFakePayment(paymentState, pid, 'captured');
+    await receivePaymentWebhook(db, ids.payment, w.body, w.headers);
+    return h.id;
+  };
+  const assign = async (resId: string, roomNo: string) => tx(db, [hotelId], async (c) => {
+    const line = (await c.query('select id from reservation_room where reservation_id = $1 limit 1', [resId])).rows[0].id;
+    const room = (await c.query('select id from room where number = $1 and hotel_id = $2', [roomNo, hotelId])).rows[0].id;
+    await ops.assignRoom(c, hotelId, resId, line, room);
+  });
+  /** A stay already in progress or finished: the desk did check-in (and check-out) on earlier days */
+  const markStay = async (resId: string, out: boolean) => tx(db, [hotelId], async (c) => {
+    await c.query(`update reservation set checked_in_at = (check_in + time '14:20') at time zone 'Europe/Istanbul' where id = $1`, [resId]);
+    const folio = await ensureFolio(c, hotelId, resId);
+    if (out) {
+      const bal = (await c.query('select coalesce(sum(amount),0) b from folio_line where folio_id = $1', [folio])).rows[0].b;
+      if (Number(bal) > 0) await postLine(c, { hotelId, folioId: folio, kind: 'payment', description: 'POS', amount: Number(bal).toFixed(2), currency: 'EUR', method: 'pos' });
+      await c.query(`update reservation set checked_out_at = (check_out + time '11:05') at time zone 'Europe/Istanbul' where id = $1`, [resId]);
+      await c.query(`update folio set status = 'closed', closed_at = now() where id = $1`, [folio]);
+    }
+  });
+
+  // finished stays
+  for (const [code, ci, co, g, room] of [['STD', -9, -6, 'Lena Fischer', '101'], ['DLX', -7, -4, 'Ahmet Yıldız', '201'], ['SUI', -6, -3, 'Sophie Martin', '301']] as const) {
+    const id = await ota(code === 'SUI' ? 'expedia' : 'booking.com', code, 'FLEX', ci, co, g, code === 'SUI' ? 260 : 150);
+    await assign(id, room); await markStay(id, true);
+  }
+  // in house (checked in), leaving today, leaving later
+  const inHouse: [string, number, number, string, string, () => Promise<string>][] = [
+    ['STD', -2, 0, 'Jonas Weber', '102', () => ota('booking.com', 'STD', 'FLEX', -2, 0, 'Jonas Weber', 125)],
+    ['DLX', -1, 2, 'Elif Arslan', '202', () => manual('DLX', -1, 2, 'Elif Arslan', 'phone')],
+    ['SUI', -3, 1, 'Marco Rossi', '302', () => ota('airbnb', 'SUI', 'NR', -3, 1, 'Marco Rossi', 240, 3)],
+    ['STD', -1, 3, 'Ayşe Demir', '103', () => ota('booking.com', 'STD', 'FLEX', -1, 3, 'Ayşe Demir', 120)],
+  ];
+  for (const [, , , , room, make] of inHouse) { const id = await make(); await assign(id, room); await markStay(id, false); }
+  // arrivals today (not yet checked in): one assigned, one waiting for a room
+  const a1 = await ota('booking.com', 'DLX', 'FLEX', 0, 3, 'Emma Johnson', 175); await assign(a1, '203');
+  await web('SUI', 0, 2, 'Can Öztürk', 'nr');
+  await manual('STD', 0, 1, 'Burak Şahin', 'walk_in', 1);
+  // coming days
+  const future: [() => Promise<string>, string | null][] = [
+    [() => ota('expedia', 'STD', 'NR', 1, 4, 'Olivia Brown', 105), '104'],
+    [() => ota('booking.com', 'DLX', 'NR', 2, 5, 'Mustafa Koç', 150), '201'],
+    [() => web('DLX', 3, 6, 'Zeynep Aydın'), '204'],
+    [() => ota('booking.com', 'SUI', 'FLEX', 3, 7, 'Thomas Müller', 265), '301'],
+    [() => manual('STD', 4, 6, 'Selin Kara', 'phone'), '101'],
+    [() => ota('airbnb', 'STD', 'NR', 5, 9, 'Hannah Schmidt', 115), null],
+    [() => ota('booking.com', 'DLX', 'FLEX', 6, 8, 'Kerem Polat', 170), '202'],
+    [() => web('SUI', 8, 11, 'Deniz Yılmaz'), '303'],
+    [() => ota('expedia', 'STD', 'FLEX', 9, 12, 'Lucas Dubois', 120), '102'],
+    [() => ota('booking.com', 'SUI', 'FLEX', 19, 21, 'Murat Ateş', 320), '302'],
+    [() => ota('booking.com', 'DLX', 'FLEX', 19, 22, 'Anna Kowalski', 210), '203'],
+    [() => manual('STD', 19, 21, 'Gizem Er', 'phone'), '103'],
+  ];
+  for (const [make, room] of future) { const id = await make(); if (room) await assign(id, room); }
+  // one cancellation and a room under maintenance
+  const cx = await manual('STD', 6, 8, 'İptal Örneği', 'phone');
+  await tx(db, [hotelId], (c) => ops.cancelReservation(c, hotelId, cx, 'Guest changed plans', userId));
+  await tx(db, [hotelId], async (c) => {
+    const room = (await c.query(`select id from room where number = '105' and hotel_id = $1`, [hotelId])).rows[0].id;
+    await setup.closeRoom(c, hotelId, { roomId: room, startDate: addDays(today, 2), endDate: addDays(today, 6), reason: 'Banyo tadilatı' });
+  });
+  // the channel manager has received everything up to now
+  channelState.pushes.length = 0;
+  await db.query('delete from channel_outbox');
+  await db.query(`delete from alert where rule_code = 'FOL-RES-CHANGED'`);
+
+  onStep('ready');
+  return { ctx, today, handle: (method: string, url: string, body?: unknown) => handle(ctx, method, url, body) };
+}

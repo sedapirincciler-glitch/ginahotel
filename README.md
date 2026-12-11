@@ -17,6 +17,8 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 | Kendi rezervasyon motorumuz | `src/modules/booking/`, `src/api/v1/booking.ts`, ADR-008 | Teklif (fiyat sunucuda, kısıtlar), 15 dk tutma (fazla satış yok), ön ödeme / tam ödeme / otelde ödeme, imzalı ödeme bildirimi + sağlayıcıdan yeniden okuma, süresi dolan tutma, geç gelen ödemede iade işi. Ödeme şimdilik sahte sağlayıcıyla; iyzico adaptörü bekliyor |
 | Folyo (misafir hesabı) | `src/modules/folio/`, ADR-008 | Konaklama, ekstra, ödeme (online, POS, nakit, havale, OTA), iade. Satır silinmez, ters kayıtla düzeltilir; bakiye sıfırsa kapanır |
 | PMS kurulumu ve resepsiyon | `src/modules/pms/setup.ts`, `operations.ts`, `src/api/v1/pms.ts`, ADR-009 | Oda tipi, oda, fiyat planı, tarih aralığına toplu fiyat/kısıt (hafta günü seçimiyle), arızalı oda; takvim, liste, elle rezervasyon, oda atama, check-in/out, iptal |
+| PMS ön yüzü (TR/EN) | `web/src/app/` | Takvim, rezervasyonlar, rezervasyon + folyo, yeni rezervasyon, fiyat ve kısıtlar, odalar ve planlar, uyarılar. React; metinler `web/src/i18n.ts` |
+| Tarayıcı demosu | `web/src/demo/`, `npm run demo:build` | Sunucusuz demo: PostgreSQL tarayıcıda (PGlite), aynı migration'lar ve modüller; kanal simülatörü ve web rezervasyonu. `npm run demo:smoke` Node'da dener |
 | Arayüz dili | `PATCH /v1/me` | Kullanıcı başına `tr` / `en` (ADR-007) |
 | Worker | `src/worker.ts` (`npm run worker`) | 15 sn'de bir: süresi dolan tutmalar, entegrasyon işleri (iade vb.) |
 | Entegrasyon katmanı | `src/integration/`, ADR-003 | Şifreli bağlantılar, gelen kutusu, iş kuyruğu, hata sınıfları, çağrı kaydı, sağlık; sözleşmeler `src/integration/contracts/` |
@@ -50,7 +52,7 @@ Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `ENCRYPTION_KEY_V1
 
 ## Sıradaki
 
-1. Ekranlar (React, PWA, Türkçe + İngilizce — ADR-007): giriş + 2FA kurulumu, misafir rezervasyon sayfası, PMS takvimi, folyo, bütçe.
+1. Gerçek sunucuya bağlanan sürüm: giriş + 2FA kurulumu ekranı (ön yüz aynı, yalnızca API istemcisi değişir), bütçe ekranı.
 2. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
 3. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
 4. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.

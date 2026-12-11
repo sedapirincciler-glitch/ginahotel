@@ -1,0 +1,197 @@
+/**
+ * Demo API: the same paths, bodies and error codes as the real API (src/api/v1), served in the browser.
+ * Each request calls the same module functions the real routes call, inside the same hotel transaction (RLS).
+ * There is no login in the demo: the viewer acts as the demo hotel's owner. The real build uses the real API.
+ * Requests run one at a time (PGlite has one connection).
+ */
+import { tx, type Db } from '../../../src/db.js';
+import * as setup from '../../../src/modules/pms/setup.js';
+import * as ops from '../../../src/modules/pms/operations.js';
+import { closeAlert, listAlerts } from '../../../src/modules/pms/alerts.js';
+import { closeFolio, ensureFolio, folioSummary, FolioError, postLine, reverseLine } from '../../../src/modules/folio/folio.js';
+import { BookingError, guestReservation, hold, quote, receivePaymentWebhook, startPayment, expireHolds } from '../../../src/modules/booking/engine.js';
+import { getChannelConnection, processInbox, receiveWebhook } from '../../../src/modules/channel/ingest.js';
+import { getAdapter } from '../../../src/modules/channel/registry.js';
+import { pushAri } from '../../../src/modules/channel/ari.js';
+import { fakeWebhook } from '../../../src/modules/channel/adapters/fake.js';
+import { completeFakePayment, type FakePaymentState } from '../../../src/integration/adapters/fake-payment.js';
+import type { FakeState } from '../../../src/modules/channel/adapters/fake.js';
+import type { BookingEvent } from '../../../src/modules/channel/types.js';
+import { PmsError } from '../../../src/modules/pms/setup.js';
+
+export interface DemoContext {
+  db: Db;
+  hotelId: string;
+  channelConnectionId: string;
+  paymentConnectionId: string;
+  channelState: FakeState;
+  paymentState: FakePaymentState;
+  user: { id: string; name: string; email: string };
+  locale: 'tr' | 'en';
+}
+
+export interface Reply { status: number; body: any }
+type Handler = (ctx: DemoContext, p: Record<string, string>, body: any, q: Record<string, string>) => Promise<any>;
+
+const STATUS: Record<string, Record<string, number>> = {
+  PmsError: { not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409 },
+  FolioError: { not_found: 404, folio_closed: 409, balance_not_zero: 409, already_reversed: 409, invalid_amount: 422 },
+  BookingError: { invalid_request: 422, not_available: 409, not_found: 404, hold_expired: 410, invalid_state: 409, payment_not_configured: 409, booking_disabled: 409 },
+};
+
+const H = (ctx: DemoContext, p: Record<string, string>) => {
+  if (p.hotelId !== ctx.hotelId) throw new PmsError('not_found', 'Hotel not found');
+  return p.hotelId;
+};
+const inHotel = <T>(ctx: DemoContext, p: Record<string, string>, fn: (c: any, h: string) => Promise<T>) => {
+  const h = H(ctx, p);
+  return tx(ctx.db, [h], (c) => fn(c, h));
+};
+
+const routes: [string, string, Handler][] = [
+  ['GET', '/v1/me', async (ctx) => ({ id: ctx.user.id, email: ctx.user.email, name: ctx.user.name, is_platform_admin: false, locale: ctx.locale,
+    memberships: [{ hotel_id: ctx.hotelId, hotel_name: (await ctx.db.query('select name from hotel where id = $1', [ctx.hotelId])).rows[0].name, role: 'owner' }] })],
+  ['PATCH', '/v1/me', async (ctx, _p, b) => { ctx.locale = b.locale; return { locale: b.locale }; }],
+
+  // setup
+  ['GET', '/v1/hotels/:hotelId/inventory', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ room_types: await setup.inventory(c, h) }))],
+  ['POST', '/v1/hotels/:hotelId/room-types', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ id: await setup.createRoomType(c, h, { code: b.code, name: b.name, adultCapacity: b.adult_capacity, childCapacity: b.child_capacity ?? 0 }) }))],
+  ['PATCH', '/v1/hotels/:hotelId/room-types/:id', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await setup.updateRoomType(c, h, p.id, { code: b.code, name: b.name, adultCapacity: b.adult_capacity, childCapacity: b.child_capacity, active: b.active }); return { ok: true }; })],
+  ['POST', '/v1/hotels/:hotelId/rooms', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ id: await setup.createRoom(c, h, { roomTypeId: b.room_type_id, number: b.number }) }))],
+  ['PATCH', '/v1/hotels/:hotelId/rooms/:id', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await setup.updateRoom(c, h, p.id, { number: b.number, roomTypeId: b.room_type_id, active: b.active }); return { ok: true }; })],
+  ['POST', '/v1/hotels/:hotelId/rate-plans', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ id: await setup.createRatePlan(c, h, { roomTypeId: b.room_type_id, code: b.code, name: b.name, currency: b.currency, refundable: b.refundable ?? true, prepaymentRatio: b.prepayment_ratio ?? 0 }) }))],
+  ['PATCH', '/v1/hotels/:hotelId/rate-plans/:id', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await setup.updateRatePlan(c, h, p.id, { code: b.code, name: b.name, refundable: b.refundable, prepaymentRatio: b.prepayment_ratio, active: b.active }); return { ok: true }; })],
+  ['PUT', '/v1/hotels/:hotelId/rate-plans/:id/rates', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ days: await setup.setRates(c, h, p.id, {
+    from: b.from, to: b.to, weekdays: b.weekdays, price: b.price, minStay: b.min_stay, maxStay: b.max_stay,
+    closedToArrival: b.closed_to_arrival, closedToDeparture: b.closed_to_departure, stopSell: b.stop_sell }) }))],
+  ['GET', '/v1/hotels/:hotelId/room-closures', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ closures: await setup.closures(c, h, q.from, q.to) }))],
+  ['POST', '/v1/hotels/:hotelId/room-closures', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ id: await setup.closeRoom(c, h, { roomId: b.room_id, startDate: b.start_date, endDate: b.end_date, reason: b.reason }) }))],
+  ['DELETE', '/v1/hotels/:hotelId/room-closures/:id', (ctx, p) => inHotel(ctx, p, async (c, h) => { await setup.reopenRoom(c, h, p.id); return { ok: true }; })],
+
+  // operations
+  ['GET', '/v1/hotels/:hotelId/calendar', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => ops.calendar(c, h, q.from, q.to))],
+  ['GET', '/v1/hotels/:hotelId/reservations', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ reservations: await ops.listReservations(c, h, { from: q.from, to: q.to, kind: (q.kind ?? 'stay') as any, status: q.status, q: q.q }) }))],
+  ['GET', '/v1/hotels/:hotelId/reservations/:id', (ctx, p) => inHotel(ctx, p, (c, h) => ops.reservationDetail(c, h, p.id))],
+  ['POST', '/v1/hotels/:hotelId/reservations', (ctx, p, b) => inHotel(ctx, p, async (c, h) => {
+    const id = await ops.createManualReservation(c, h, { checkIn: b.check_in, checkOut: b.check_out, roomTypeId: b.room_type_id, ratePlanId: b.rate_plan_id,
+      adults: b.adults, children: b.children ?? 0, guest: b.guest, channel: b.channel, nightlyPrice: b.nightly_price || undefined, userId: ctx.user.id });
+    return ops.reservationDetail(c, h, id);
+  })],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/cancel', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.cancelReservation(c, h, p.id, b.reason, ctx.user.id); return ops.reservationDetail(c, h, p.id); })],
+  ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', (ctx, p, b) => inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id }))],
+  ['GET', '/v1/hotels/:hotelId/alerts', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ alerts: await listAlerts(c, h, (q.status ?? 'open') as any) }))],
+  ['POST', '/v1/hotels/:hotelId/alerts/:id/close', (ctx, p) => inHotel(ctx, p, async (c, h) => { await closeAlert(c, h, Number(p.id)); return { ok: true }; })],
+
+  // folio
+  ['GET', '/v1/hotels/:hotelId/reservations/:id/folio', (ctx, p) => inHotel(ctx, p, async (c, h) => folioSummary(c, await ensureFolio(c, h, p.id)))],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/folio/lines', (ctx, p, b) => inHotel(ctx, p, async (c, h) => {
+    if ((b.kind === 'payment') !== (b.method != null)) throw new FolioError('invalid_amount', 'method is required for payments and only for payments');
+    const folioId = await ensureFolio(c, h, p.id);
+    const currency = (await c.query('select currency from folio where id = $1', [folioId])).rows[0].currency;
+    const lineId = await postLine(c, { hotelId: h, folioId, kind: b.kind, description: b.description, amount: b.amount, currency, method: b.method, idempotencyKey: b.idempotency_key, userId: ctx.user.id });
+    return { line_id: lineId, folio: await folioSummary(c, folioId) };
+  })],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/folio/lines/:lineId/reverse', (ctx, p, b) => inHotel(ctx, p, async (c, h) => {
+    const folioId = await ensureFolio(c, h, p.id);
+    const lineId = await reverseLine(c, h, folioId, Number(p.lineId), b.reason, ctx.user.id);
+    return { line_id: lineId, folio: await folioSummary(c, folioId) };
+  })],
+  ['POST', '/v1/hotels/:hotelId/reservations/:id/folio/close', (ctx, p) => inHotel(ctx, p, async (c, h) => {
+    const folioId = await ensureFolio(c, h, p.id);
+    await closeFolio(c, folioId, ctx.user.id);
+    return folioSummary(c, folioId);
+  })],
+
+  // own booking engine (public in the real API)
+  ['POST', '/v1/booking/hotels/:hotelId/quote', async (ctx, p, b) => ({ offers: await quote(ctx.db, p.hotelId, { checkIn: b.check_in, checkOut: b.check_out, adults: b.adults, children: b.children ?? 0 }) })],
+  ['POST', '/v1/booking/hotels/:hotelId/holds', async (ctx, p, b) => {
+    const r = await hold(ctx.db, p.hotelId, { checkIn: b.check_in, checkOut: b.check_out, adults: b.adults, children: b.children ?? 0,
+      roomTypeId: b.room_type_id, ratePlanId: b.rate_plan_id, guest: b.guest, idempotencyKey: b.idempotency_key });
+    return { id: r.id, status: r.status, total: r.total, currency: r.currency, payment_status: r.paymentStatus, hold_expires_at: r.holdExpiresAt,
+      prepayment_ratio: r.prepaymentRatio, prepayment_amount: r.prepaymentAmount, guest_token: r.guestToken };
+  }],
+  ['POST', '/v1/booking/reservations/:id/payment', async (ctx, p, b, q) => {
+    const r = await startPayment(ctx.db, p.id, q.guest_token, b.return_url);
+    return { payment_id: r.paymentId, checkout_url: r.checkoutUrl, amount: r.amount, currency: r.currency };
+  }],
+  ['GET', '/v1/booking/reservations/:id', async (ctx, p, _b, q) => {
+    const r = await guestReservation(ctx.db, p.id, q.guest_token);
+    return { id: r.id, status: r.status, total: r.total, currency: r.currency, payment_status: r.paymentStatus, prepayment_amount: r.prepaymentAmount };
+  }],
+
+  // demo-only helpers (in real life these are the OTA / payment provider, not our API)
+  ['GET', '/demo/info', async (ctx) => {
+    const maps = (await ctx.db.query(
+      `select m.kind, m.external_id, m.internal_id, coalesce(rt.name, rp.name) as name, rp.room_type_id as plan_room_type
+       from channel_mapping m left join room_type rt on rt.id = m.internal_id left join rate_plan rp on rp.id = m.internal_id
+       where m.connection_id = $1 order by m.external_id`, [ctx.channelConnectionId])).rows;
+    return { hotel_id: ctx.hotelId, channel_connection_id: ctx.channelConnectionId, mappings: maps };
+  }],
+  ['POST', '/demo/channel/send', async (ctx, _p, b) => sendChannelEvent(ctx, b.booking as BookingEvent, b.event_id, b.bad_signature)],
+  ['POST', '/demo/payment/complete', async (ctx, _p, b) => {
+    const w = completeFakePayment(ctx.paymentState, b.provider_payment_id, b.status);
+    const applied = await receivePaymentWebhook(ctx.db, ctx.paymentConnectionId, w.body, w.headers);
+    return { applied };
+  }],
+  ['POST', '/demo/expire-holds', async (ctx) => ({ expired: await expireHolds(ctx.db) })],
+];
+
+/** What a real channel manager does: sends a signed webhook. Here it goes through the real ingest path. */
+async function sendChannelEvent(ctx: DemoContext, booking: BookingEvent, eventId: string, badSignature?: boolean) {
+  const w = fakeWebhook(eventId, booking);
+  if (badSignature) w.headers['x-signature'] = '00'.repeat(32);
+  const conn = await getChannelConnection(ctx.db, ctx.channelConnectionId);
+  const adapter = getAdapter(conn.provider);
+  const steps: { step: string; ok: boolean; detail?: any }[] = [];
+  let saved: { saved: number } | undefined;
+  try {
+    saved = await receiveWebhook(ctx.db, adapter, conn, w.body, w.headers) as any;
+    steps.push({ step: 'signature', ok: true });
+  } catch {
+    steps.push({ step: 'signature', ok: false });
+    return { http_status: 401, steps, payload: JSON.parse(w.body.toString('utf8')), headers: w.headers };
+  }
+  const inboxRow = (await ctx.db.query('select status from integration_inbox where connection_id = $1 and external_event_id = $2', [conn.id, eventId])).rows[0];
+  steps.push({ step: 'inbox', ok: true, detail: { duplicate: !saved || (saved as any).saved === 0 || inboxRow?.status !== 'received' } });
+  const processed = await processInbox(ctx.db, conn, adapter);
+  steps.push({ step: 'process', ok: processed.error === 0, detail: processed });
+  const res = (await ctx.db.query(
+    `select id, status, overbooked, unmapped, external_version from reservation where connection_id = $1 and external_id = $2`, [conn.id, booking.externalId])).rows[0];
+  if (res) steps.push({ step: 'reservation', ok: !res.overbooked && !res.unmapped, detail: res });
+  const before = ctx.channelState.pushes.length;
+  const pushed = await pushAri(ctx.db, adapter, conn);
+  steps.push({ step: 'ari', ok: true, detail: { ...pushed, updates: ctx.channelState.pushes.slice(before).flat().slice(0, 6) } });
+  return { http_status: 200, steps, payload: JSON.parse(w.body.toString('utf8')), headers: w.headers, reservation_id: res?.id };
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+export function handle(ctx: DemoContext, method: string, url: string, body?: unknown): Promise<Reply> {
+  const run = async (): Promise<Reply> => {
+    const u = new URL(url, 'http://demo');
+    const parts = u.pathname.split('/').filter(Boolean);
+    for (const [m, pattern, fn] of routes) {
+      if (m !== method) continue;
+      const pp = pattern.split('/').filter(Boolean);
+      if (pp.length !== parts.length) continue;
+      const params: Record<string, string> = {};
+      if (!pp.every((seg, i) => (seg.startsWith(':') ? ((params[seg.slice(1)] = decodeURIComponent(parts[i])), true) : seg === parts[i]))) continue;
+      try {
+        const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
+        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds)$/.test(u.pathname) ? 201 : 200, body: r };
+      } catch (e: any) {
+        const map = STATUS[e?.constructor?.name] ?? (e instanceof PmsError ? STATUS.PmsError : e instanceof FolioError ? STATUS.FolioError : e instanceof BookingError ? STATUS.BookingError : undefined);
+        if (map && e.code in map) return { status: map[e.code], body: { error: e.code, message: e.message, params: e.params ?? {} } };
+        if (e?.code === '23505') return { status: 409, body: { error: 'conflict', message: e.message } };
+        console.error(e);
+        return { status: 500, body: { error: 'internal', message: String(e?.message ?? e) } };
+      }
+    }
+    return { status: 404, body: { error: 'not_found', message: `${method} ${u.pathname}` } };
+  };
+  const p = queue.then(run, run);
+  queue = p.catch(() => undefined);
+  return p;
+}

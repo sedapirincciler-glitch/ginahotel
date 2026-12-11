@@ -2,3 +2,5 @@ node_modules/
 dist/
 .env
 tools/api-test/index.html
+
+web/dist-demo/

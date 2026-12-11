@@ -14,6 +14,7 @@
  *  B-08 The guest sees their reservation only with the guest token returned at hold time (hash stored).
  *  B-09 Only for hotels on our PMS (booking_source gina_pms).
  *  B-10 An expired hold's night charges are reversed on its folio (an unsold stay owes nothing).
+ *  B-12 No arrival in the past (hotel time zone).
  *  B-11 A payment that cannot be honoured is refunded by a job; if the provider cannot refund, the desk gets an alert to refund by hand.
  */
 import { Decimal } from 'decimal.js';
@@ -66,8 +67,9 @@ function gross(net: Decimal, vat: number | null, acc: number | null) {
 async function offersIn(c: Tx, hotelId: string, s: StayRequest, only?: { roomTypeId: string; ratePlanId: string }): Promise<Offer[]> {
   validate(s);
   const days = nights(s.checkIn, s.checkOut);
-  const hotel = (await c.query('select vat_rate, accommodation_tax_rate, booking_source from hotel where id = $1', [hotelId])).rows[0];
+  const hotel = (await c.query('select vat_rate, accommodation_tax_rate, booking_source, (now() at time zone time_zone)::date::text as today from hotel where id = $1', [hotelId])).rows[0];
   if (!hotel) throw new BookingError('not_found', 'Hotel not found');
+  if (s.checkIn < hotel.today) throw new BookingError('invalid_request', 'The arrival date is in the past'); // B-12
   // B-09: with an external PMS their system owns inventory; our engine cannot sell without write access (ADR-003, open question)
   if (hotel.booking_source !== 'gina_pms') throw new BookingError('booking_disabled', 'Online booking is not enabled for this hotel');
   const plans = (await c.query(

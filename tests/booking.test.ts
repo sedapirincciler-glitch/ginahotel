@@ -89,6 +89,8 @@ describe('quote', () => {
     await db.query(`update hotel set booking_source = 'external_pms' where id = $1`, [otherHotel]);
     const ext = await post(`/v1/booking/hotels/${otherHotel}/quote`, { check_in: '2027-07-10', check_out: '2027-07-12', adults: 2 });
     expect(ext.json()).toMatchObject({ error: 'booking_disabled' });
+    const past = await post(`/v1/booking/hotels/${hotel}/quote`, { check_in: '2020-01-01', check_out: '2020-01-02', adults: 1 });
+    expect(past.json()).toMatchObject({ error: 'invalid_request' }); // B-12
   });
 });
 

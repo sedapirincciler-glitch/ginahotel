@@ -1,0 +1,82 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Api } from '../api.js';
+import { ApiError } from '../api.js';
+import { translate, type Locale } from '../i18n.js';
+import { Ctx, type AppCtx } from './ctx.js';
+import { Calendar } from './Calendar.js';
+import { NewReservation, ReservationDrawer, Reservations } from './Reservations.js';
+import { Alerts, Rates, SetupPage } from './Setup.js';
+import { ChannelSimulator, WebBooking } from './Simulators.js';
+import { dateLabel } from './util.js';
+
+const PAGES = ['calendar', 'reservations', 'rates', 'setup', 'channel', 'booking', 'alerts'] as const;
+type Page = typeof PAGES[number];
+const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
+
+export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo'] }) {
+  const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
+  const [page, setPage] = useState<Page>(readHash());
+  const [version, setVersion] = useState(0);
+  const [toasts, setToasts] = useState<{ id: number; msg: string; kind: 'ok' | 'err' }[]>([]);
+  const [resId, setResId] = useState<string | null>(null);
+  const [newRes, setNewRes] = useState<{ roomTypeId?: string; checkIn?: string } | null>(null);
+  const [alertCount, setAlertCount] = useState(0);
+
+  useEffect(() => { const h = () => setPage(readHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  useEffect(() => { props.api('GET', `/v1/hotels/${props.hotelId}/alerts`).then((d) => setAlertCount(d.alerts.length)).catch(() => {}); }, [version]);
+
+  const t = useCallback((k: string, p?: Record<string, unknown>) => translate(locale, k, p), [locale]);
+  const toast = useCallback((msg: string, kind: 'ok' | 'err' = 'ok') => {
+    const id = Date.now() + Math.random();
+    setToasts((x) => [...x, { id, msg, kind }]);
+    setTimeout(() => setToasts((x) => x.filter((y) => y.id !== id)), kind === 'err' ? 6000 : 3000);
+  }, []);
+  const ctx: AppCtx = useMemo(() => ({
+    api: props.api, hotelId: props.hotelId, hotelName: props.hotelName, today: props.today, locale, t,
+    setLocale: (l) => { setLocaleState(l); props.api('PATCH', '/v1/me', { locale: l }).catch(() => {}); try { localStorage.setItem('gina.locale', l); } catch { /* storage off */ } },
+    toast,
+    fail: (e) => toast(e instanceof ApiError ? translate(locale, `err.${e.code}`, e.params) : translate(locale, 'err.internal'), 'err'),
+    openRes: (id) => setResId(id),
+    newRes: (p) => setNewRes(p ?? {}),
+    version, changed: () => setVersion((v) => v + 1), demo: props.demo,
+  }), [locale, version]);
+
+  const go = (p: Page) => { location.hash = p; setPage(p); };
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="shell">
+        <nav className="rail">
+          <div className="brand"><b>GinaHotel</b><span>{props.hotelName}</span></div>
+          <ul>
+            {PAGES.map((p) => (
+              <li key={p}><a href={`#${p}`} className={page === p ? 'on' : ''} onClick={(e) => { e.preventDefault(); go(p); }}>
+                {t(`nav.${p}`)}{p === 'alerts' && alertCount > 0 && <span className="badge">{alertCount}</span>}
+                {(p === 'channel' || p === 'booking') && <em>{t('app.demo')}</em>}
+              </a></li>
+            ))}
+          </ul>
+          <div className="rail-foot">
+            <div className="today">{dateLabel(props.today, locale, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+            <div className="lang" role="group" aria-label="Language">
+              {(['tr', 'en'] as Locale[]).map((l) => <button key={l} className={locale === l ? 'on' : ''} aria-pressed={locale === l} onClick={() => ctx.setLocale(l)}>{l.toUpperCase()}</button>)}
+            </div>
+            {props.demo && <><p className="demo-note">{t('app.demoNote')}</p><button className="link light" onClick={props.demo.reset}>{t('app.reset')}</button></>}
+          </div>
+        </nav>
+        <main>
+          {page === 'calendar' && <Calendar />}
+          {page === 'reservations' && <Reservations />}
+          {page === 'rates' && <Rates />}
+          {page === 'setup' && <SetupPage />}
+          {page === 'channel' && <ChannelSimulator />}
+          {page === 'booking' && <WebBooking />}
+          {page === 'alerts' && <Alerts />}
+        </main>
+      </div>
+      {resId && <ReservationDrawer id={resId} onClose={() => setResId(null)} />}
+      {newRes && <NewReservation preset={newRes} onClose={() => setNewRes(null)} />}
+      <div className="toasts" aria-live="polite">{toasts.map((x) => <div key={x.id} className={'toast ' + x.kind}>{x.msg}</div>)}</div>
+    </Ctx.Provider>
+  );
+}

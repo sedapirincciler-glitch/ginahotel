@@ -16,12 +16,14 @@
  *   POST  /v1/hotels/:hotelId/reservations          (manual)
  *   POST  …/reservations/:id/cancel   …/check-in   …/check-out
  *   PUT   …/reservations/:id/rooms/:roomLineId      { room_id | null }
+ *   GET   /v1/hotels/:hotelId/alerts?status          POST …/alerts/:id/close
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { tx, type Db, type Tx } from '../../db.js';
 import type { Action } from '../../modules/auth/permissions.js';
 import * as setup from '../../modules/pms/setup.js';
 import * as ops from '../../modules/pms/operations.js';
+import { closeAlert, listAlerts } from '../../modules/pms/alerts.js';
 import { requireHotelPermission, requireSession, sessionUser } from '../guard.js';
 
 const uuid = { type: 'string', format: 'uuid' } as const;
@@ -186,6 +188,13 @@ export function pmsRoutes(db: Db) {
         await ops.checkIn(c, h, req.params.id);
         return ops.reservationDetail(c, h, req.params.id);
       }));
+
+    app.get<{ Params: P; Querystring: { status?: 'open' | 'closed' | 'all' } }>('/v1/hotels/:hotelId/alerts', {
+      schema: { tags: otags, security, params: hotelParams(), querystring: { type: 'object', properties: { status: { enum: ['open', 'closed', 'all'], default: 'open' } } } },
+    }, (req) => inHotel(req, 'reservations.read', async (c, h) => ({ alerts: await listAlerts(c, h, req.query.status) })));
+    app.post<{ Params: P }>('/v1/hotels/:hotelId/alerts/:id/close', {
+      schema: { tags: otags, security, params: hotelParams({ id: { type: 'string', pattern: '^\\d+$' } }) },
+    }, (req) => inHotel(req, 'reservations.write', async (c, h) => { await closeAlert(c, h, Number(req.params.id)); return { ok: true }; }));
 
     app.post<{ Params: P; Body: { force?: boolean } }>('/v1/hotels/:hotelId/reservations/:id/check-out', {
       schema: { tags: otags, security, params: hotelParams({ id: uuid }), summary: 'Check out. With an open balance only with force: true (an alert stays open).',
