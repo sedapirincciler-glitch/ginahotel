@@ -1,21 +1,22 @@
 /**
- * Stored budgets (VER-01..04).
+ * Stored budgets (VER-01..04). All routes need `Authorization: Bearer <token>` (ADR-006).
  *
- *   POST /v1/hotels                          create a hotel
- *   POST /v1/hotels/:hotelId/budgets         create budget for a year (version 1, draft)
- *   GET  /v1/budgets/:id                     active version + version history
- *   GET  /v1/budgets/:id/lines               long format, same as the Excel "Aktarım" sheet
- *   PUT  /v1/budgets/:id                     update the draft (refused when approved)
- *   POST /v1/budgets/:id/approve             approve and lock (owner only — enforced once auth lands)
- *   POST /v1/budgets/:id/revisions           new draft version from an approved budget, with reason
+ *   POST /v1/hotels/:hotelId/budgets         create budget for a year (version 1, draft)      budget.edit
+ *   GET  /v1/budgets/:id                     active version + version history                 budget.read
+ *   GET  /v1/budgets/:id/lines               long format, same as the Excel "Aktarım" sheet   budget.read
+ *   PUT  /v1/budgets/:id                     update the draft (refused when approved)          budget.edit
+ *   POST /v1/budgets/:id/approve             approve and lock — hotel owner only (VER-02)      budget.approve
+ *   POST /v1/budgets/:id/revisions           new draft version from an approved budget         budget.edit
  *
- * Auth is not in place yet: callers pass names in the body. Do not expose publicly until it is.
+ * Who did it comes from the session, not the body. A budget of a hotel you are not a member of is 404.
  */
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../../db.js';
 import { ButceGirdiHatasi } from '../../moduller/butce/tipler.js';
-import { IsHatasi, butceGetir, butceOlustur, kalemler, onayla, otelOlustur, revizyonAc, taslakGuncelle, type BudgetBody } from '../../moduller/butce/depo.js';
+import { IsHatasi, butceGetir, butceOlustur, butceOteli, kalemler, onayla, revizyonAc, taslakGuncelle, type BudgetBody } from '../../moduller/butce/depo.js';
+import type { Eylem } from '../../moduller/kimlik/yetki.js';
 import { budgetInputSchema } from './budgets.js';
+import { kimlikGerekli, otelYetkisi, oturum } from '../kimlik.js';
 
 const bodySchema = {
   type: 'object', required: ['months'],
@@ -32,54 +33,69 @@ function hata(e: unknown, reply: FastifyReply) {
   throw e;
 }
 
+/** Bütçenin otelini bul, yetkiyi kontrol et (üye değilse 404, rol yetmiyorsa 403) */
+async function butceYetkisi(db: Db, req: FastifyRequest, butceId: string, eylem: Eylem) {
+  const otelId = await butceOteli(db, butceId);
+  otelYetkisi(req, otelId, eylem);
+  return otelId;
+}
+
 export function storedBudgetRoutes(db: Db) {
   return async (app: FastifyInstance) => {
+    app.addHook('onRequest', kimlikGerekli(db));
     const tags = ['stored budgets'];
+    const security = [{ bearer: [] }];
 
-    app.post<{ Body: { name: string; room_count: number; reporting_currency: 'EUR' | 'TRY' } }>('/v1/hotels', {
-      schema: { tags, summary: 'Create a hotel', body: {
-        type: 'object', required: ['name', 'room_count', 'reporting_currency'],
-        properties: { name: { type: 'string', minLength: 1 }, room_count: { type: 'integer', minimum: 1 }, reporting_currency: { type: 'string', enum: ['EUR', 'TRY'] } },
-      } },
-    }, async (req, reply) => reply.code(201).send({ id: await otelOlustur(db, req.body) }));
-
-    app.post<{ Params: { hotelId: string }; Body: BudgetBody & { year: number; created_by?: string } }>('/v1/hotels/:hotelId/budgets', {
-      schema: { tags, summary: 'Create the budget for a year (version 1, draft)', body: { ...bodySchema, required: ['year', 'months'], properties: { ...bodySchema.properties, year: { type: 'integer', minimum: 2000, maximum: 2100 }, created_by: { type: 'string' } } } },
+    app.post<{ Params: { hotelId: string }; Body: BudgetBody & { year: number } }>('/v1/hotels/:hotelId/budgets', {
+      schema: { tags, security, summary: 'Create the budget for a year (version 1, draft)', body: { ...bodySchema, required: ['year', 'months'], properties: { ...bodySchema.properties, year: { type: 'integer', minimum: 2000, maximum: 2100 } } } },
     }, async (req, reply) => {
       try {
-        const { year, created_by, ...body } = req.body;
-        const id = await butceOlustur(db, req.params.hotelId, year, body, created_by);
+        otelYetkisi(req, req.params.hotelId, 'budget.edit');
+        const { year, ...body } = req.body;
+        const k = oturum(req);
+        const id = await butceOlustur(db, req.params.hotelId, year, body, k.ad, k.id);
         return reply.code(201).send(await butceGetir(db, id));
       } catch (e) { return hata(e, reply); }
     });
 
-    app.get<{ Params: { id: string } }>('/v1/budgets/:id', { schema: { tags, summary: 'Active version and history' } }, async (req, reply) => {
-      try { return await butceGetir(db, req.params.id); } catch (e) { return hata(e, reply); }
+    app.get<{ Params: { id: string } }>('/v1/budgets/:id', { schema: { tags, security, summary: 'Active version and history' } }, async (req, reply) => {
+      try { await butceYetkisi(db, req, req.params.id, 'budget.read'); return await butceGetir(db, req.params.id); } catch (e) { return hata(e, reply); }
     });
 
-    app.get<{ Params: { id: string } }>('/v1/budgets/:id/lines', { schema: { tags, summary: 'Budget lines in long format (same as Excel "Aktarım")' } }, async (req, reply) => {
-      try { return { lines: await kalemler(db, req.params.id) }; } catch (e) { return hata(e, reply); }
+    app.get<{ Params: { id: string } }>('/v1/budgets/:id/lines', { schema: { tags, security, summary: 'Budget lines in long format (same as Excel "Aktarım")' } }, async (req, reply) => {
+      try { await butceYetkisi(db, req, req.params.id, 'budget.read'); return { lines: await kalemler(db, req.params.id) }; } catch (e) { return hata(e, reply); }
     });
 
-    app.put<{ Params: { id: string }; Body: BudgetBody }>('/v1/budgets/:id', { schema: { tags, summary: 'Update the draft', body: bodySchema } }, async (req, reply) => {
-      try { await taslakGuncelle(db, req.params.id, req.body); return await butceGetir(db, req.params.id); } catch (e) { return hata(e, reply); }
+    app.put<{ Params: { id: string }; Body: BudgetBody }>('/v1/budgets/:id', { schema: { tags, security, summary: 'Update the draft', body: bodySchema } }, async (req, reply) => {
+      try {
+        await butceYetkisi(db, req, req.params.id, 'budget.edit');
+        await taslakGuncelle(db, req.params.id, req.body);
+        return await butceGetir(db, req.params.id);
+      } catch (e) { return hata(e, reply); }
     });
 
-    app.post<{ Params: { id: string }; Body: { approved_by: string } }>('/v1/budgets/:id/approve', {
-      schema: { tags, summary: 'Approve and lock (hotel owner only)', body: { type: 'object', required: ['approved_by'], properties: { approved_by: { type: 'string', minLength: 1 } } } },
+    app.post<{ Params: { id: string } }>('/v1/budgets/:id/approve', {
+      schema: { tags, security, summary: 'Approve and lock (hotel owner only, VER-02)' },
     }, async (req, reply) => {
-      try { await onayla(db, req.params.id, req.body.approved_by); return await butceGetir(db, req.params.id); } catch (e) { return hata(e, reply); }
+      try {
+        await butceYetkisi(db, req, req.params.id, 'budget.approve');
+        const k = oturum(req);
+        await onayla(db, req.params.id, k.ad, k.id);
+        return await butceGetir(db, req.params.id);
+      } catch (e) { return hata(e, reply); }
     });
 
-    app.post<{ Params: { id: string }; Body: { reason: string; requested_by: string; created_by?: string; budget?: BudgetBody } }>('/v1/budgets/:id/revisions', {
-      schema: { tags, summary: 'Open a revision of an approved budget', body: {
+    app.post<{ Params: { id: string }; Body: { reason: string; requested_by: string; budget?: BudgetBody } }>('/v1/budgets/:id/revisions', {
+      schema: { tags, security, summary: 'Open a revision of an approved budget (VER-03). requested_by: who asked for the change, usually the owner', body: {
         type: 'object', required: ['reason', 'requested_by'],
-        properties: { reason: { type: 'string', minLength: 3 }, requested_by: { type: 'string', minLength: 1 }, created_by: { type: 'string' }, budget: bodySchema },
+        properties: { reason: { type: 'string', minLength: 3 }, requested_by: { type: 'string', minLength: 1 }, budget: bodySchema },
       } },
     }, async (req, reply) => {
       try {
+        await butceYetkisi(db, req, req.params.id, 'budget.edit');
         const { budget, ...r } = req.body;
-        await revizyonAc(db, req.params.id, r, budget);
+        const k = oturum(req);
+        await revizyonAc(db, req.params.id, { ...r, created_by: k.ad, created_by_id: k.id }, budget);
         return reply.code(201).send(await butceGetir(db, req.params.id));
       } catch (e) { return hata(e, reply); }
     });

@@ -1,7 +1,7 @@
 /**
  * Bütçe kaydetme, güncelleme, onaylama ve revizyon (spec §A4.7 VER-01..04).
  *  - VER-01: otel × yıl için tek bütçe, aynı anda tek aktif versiyon.
- *  - VER-02: taslak → onaylı; onaylı bütçe kilitlidir. Yalnızca otel sahibi onaylar (rol kontrolü kimlik modülü gelince).
+ *  - VER-02: taslak → onaylı; onaylı bütçe kilitlidir. Yalnızca otel sahibi onaylar (rol kontrolü API'de: budget.approve).
  *  - VER-03: onaylı bütçe değişecekse gerekçeli yeni versiyon (no + 1); önceki versiyon arşivlenir, silinmez.
  */
 import { tx, type Db, type Tx } from '../../db.js';
@@ -62,7 +62,7 @@ export async function otelOlustur(db: Db, o: { name: string; room_count: number;
   return r.rows[0].id as string;
 }
 
-export async function butceOlustur(db: Db, otelId: string, yil: number, body: BudgetBody, kim?: string) {
+export async function butceOlustur(db: Db, otelId: string, yil: number, body: BudgetBody, kim?: string, kimId?: string) {
   return tx(db, [otelId], async (c) => {
     const otel = await otelGetir(c, otelId);
     const var_ = await c.query('select id from butce where otel_id = $1 and yil = $2', [otelId, yil]);
@@ -71,9 +71,9 @@ export async function butceOlustur(db: Db, otelId: string, yil: number, body: Bu
     const b = await c.query('insert into butce (otel_id, yil) values ($1,$2) returning id', [otelId, yil]);
     const butceId = b.rows[0].id;
     const v = await c.query(
-      `insert into butce_versiyonu (butce_id, otel_id, no, durum, anahtar_surumu, raporlama_pb, girdi, sonuc, uyarilar, olusturan)
-       values ($1,$2,1,'taslak',$3,$4,$5,$6,$7,$8) returning id`,
-      [butceId, otelId, sonuc.key_version, sonuc.currency, girdi, sonuc, JSON.stringify(sonuc.warnings), kim ?? null]);
+      `insert into butce_versiyonu (butce_id, otel_id, no, durum, anahtar_surumu, raporlama_pb, girdi, sonuc, uyarilar, olusturan, olusturan_id)
+       values ($1,$2,1,'taslak',$3,$4,$5,$6,$7,$8,$9) returning id`,
+      [butceId, otelId, sonuc.key_version, sonuc.currency, girdi, sonuc, JSON.stringify(sonuc.warnings), kim ?? null, kimId ?? null]);
     await kalemleriYaz(c, v.rows[0].id, otelId, girdi, sonuc);
     return butceId as string;
   });
@@ -87,8 +87,8 @@ async function aktifVersiyon(c: Tx, butceId: string) {
   return r.rows[0];
 }
 
-async function butceOteli(db: Db, butceId: string): Promise<string> {
-  // Otel kimliği RLS'ten önce bulunmalı; ileride oturumdaki izinli otellerle karşılaştırılacak.
+/** Bütçenin oteli. API önce bunu bulur, oturumdaki üyelikle karşılaştırır (ADR-006), sonra RLS'li işlem açılır. */
+export async function butceOteli(db: Db, butceId: string): Promise<string> {
   const r = await db.query('select otel_id from butce where id = $1', [butceId]).catch(() => ({ rowCount: 0, rows: [] as any[] }));
   if (!r.rowCount) throw new IsHatasi('bulunamadi', 'Bütçe bulunamadı');
   return r.rows[0].otel_id;
@@ -107,16 +107,16 @@ export async function taslakGuncelle(db: Db, butceId: string, body: BudgetBody) 
   });
 }
 
-export async function onayla(db: Db, butceId: string, onaylayan: string) {
+export async function onayla(db: Db, butceId: string, onaylayan: string, onaylayanId?: string) {
   const otelId = await butceOteli(db, butceId);
   return tx(db, [otelId], async (c) => {
     const v = await aktifVersiyon(c, butceId);
     if (v.durum === 'onayli') throw new IsHatasi('cakisma', 'Bütçe zaten onaylı');
-    await c.query("update butce_versiyonu set durum='onayli', onaylayan=$2, onay_zamani=now(), guncellendi=now() where id=$1", [v.id, onaylayan]);
+    await c.query("update butce_versiyonu set durum='onayli', onaylayan=$2, onaylayan_id=$3, onay_zamani=now(), guncellendi=now() where id=$1", [v.id, onaylayan, onaylayanId ?? null]);
   });
 }
 
-export async function revizyonAc(db: Db, butceId: string, r: { reason: string; requested_by: string; created_by?: string }, body?: BudgetBody) {
+export async function revizyonAc(db: Db, butceId: string, r: { reason: string; requested_by: string; created_by?: string; created_by_id?: string }, body?: BudgetBody) {
   const otelId = await butceOteli(db, butceId);
   return tx(db, [otelId], async (c) => {
     const v = await aktifVersiyon(c, butceId);
@@ -126,9 +126,9 @@ export async function revizyonAc(db: Db, butceId: string, r: { reason: string; r
     const { girdi, sonuc } = hesapla(await otelGetir(c, otelId), v.yil, yeniBody);
     await c.query("update butce_versiyonu set durum='arsiv', guncellendi=now() where id=$1", [v.id]);
     const n = await c.query(
-      `insert into butce_versiyonu (butce_id, otel_id, no, durum, anahtar_surumu, raporlama_pb, girdi, sonuc, uyarilar, olusturan, revizyon_nedeni, revizyon_talep_eden)
-       values ($1,$2,$3,'taslak',$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
-      [butceId, otelId, v.no + 1, sonuc.key_version, sonuc.currency, girdi, sonuc, JSON.stringify(sonuc.warnings), r.created_by ?? null, r.reason, r.requested_by]);
+      `insert into butce_versiyonu (butce_id, otel_id, no, durum, anahtar_surumu, raporlama_pb, girdi, sonuc, uyarilar, olusturan, revizyon_nedeni, revizyon_talep_eden, olusturan_id)
+       values ($1,$2,$3,'taslak',$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+      [butceId, otelId, v.no + 1, sonuc.key_version, sonuc.currency, girdi, sonuc, JSON.stringify(sonuc.warnings), r.created_by ?? null, r.reason, r.requested_by, r.created_by_id ?? null]);
     await kalemleriYaz(c, n.rows[0].id, otelId, girdi, sonuc);
     return v.no + 1;
   });

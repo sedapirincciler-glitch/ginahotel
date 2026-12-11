@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { buildApp } from '../src/api/app.js';
 import { createDb, migrate, type Db } from '../src/db.js';
+import { davetleGiris, yeniKullaniciGiris, yetki, type TestKullanici } from './yardimci.js';
 
 const ADMIN = process.env.DATABASE_ADMIN_URL ?? 'postgres://gina:gina@localhost/gina';
 const DBNAME = `gina_test_${process.pid}`;
@@ -19,11 +20,14 @@ const budget = {
 };
 
 let db: Db, app: Awaited<ReturnType<typeof buildApp>>;
+let cenk: TestKullanici, sahip: TestKullanici;
+const h = () => yetki(cenk.token);
 beforeAll(async () => {
   const a = new pg.Client(ADMIN); await a.connect(); await a.query(`create database ${DBNAME}`); await a.end();
   db = createDb(ADMIN.replace(/\/[^/]+$/, `/${DBNAME}`));
   await migrate(db);
-  app = await buildApp({ db });
+  app = await buildApp({ db, hizSiniri: { genel: 10_000, giris: 10_000 } });
+  cenk = await yeniKullaniciGiris(app, db, { email: 'cenk@ginahotel.test', name: 'Cenk', admin: true });
 });
 afterAll(async () => {
   await app?.close(); await db?.end();
@@ -34,10 +38,12 @@ describe('stored budgets (VER-01..04)', () => {
   let hotelId: string, budgetId: string;
 
   it('creates a hotel and its 2027 budget as draft v1', async () => {
-    const h = await app.inject({ method: 'POST', url: '/v1/hotels', payload: { name: 'Örnek Butik Otel', room_count: 14, reporting_currency: 'EUR' } });
-    expect(h.statusCode).toBe(201);
-    hotelId = h.json().id;
-    const r = await app.inject({ method: 'POST', url: `/v1/hotels/${hotelId}/budgets`, payload: { year: 2027, created_by: 'Cenk', ...budget } });
+    const hh = await app.inject({ headers: h(), method: 'POST', url: '/v1/hotels', payload: { name: 'Örnek Butik Otel', room_count: 14, reporting_currency: 'EUR' } });
+    expect(hh.statusCode).toBe(201);
+    hotelId = hh.json().id;
+    const m = await app.inject({ headers: yetki(cenk.token), method: 'POST', url: `/v1/hotels/${hotelId}/members`, payload: { email: 'sahip@otel.test', name: 'Otel Sahibi', role: 'owner' } });
+    sahip = await davetleGiris(app, m.json().invite_token, 'sahip@otel.test');
+    const r = await app.inject({ headers: h(), method: 'POST', url: `/v1/hotels/${hotelId}/budgets`, payload: { year: 2027, ...budget } });
     expect(r.statusCode).toBe(201);
     const j = r.json();
     budgetId = j.id;
@@ -46,12 +52,12 @@ describe('stored budgets (VER-01..04)', () => {
   });
 
   it('second budget for the same year → 409 (VER-01)', async () => {
-    const r = await app.inject({ method: 'POST', url: `/v1/hotels/${hotelId}/budgets`, payload: { year: 2027, ...budget } });
+    const r = await app.inject({ headers: h(), method: 'POST', url: `/v1/hotels/${hotelId}/budgets`, payload: { year: 2027, ...budget } });
     expect(r.statusCode).toBe(409);
   });
 
   it('stores lines in the Excel "Aktarım" long format', async () => {
-    const r = await app.inject({ method: 'GET', url: `/v1/budgets/${budgetId}/lines` });
+    const r = await app.inject({ headers: h(), method: 'GET', url: `/v1/budgets/${budgetId}/lines` });
     const lines = r.json().lines;
     const r01 = lines.filter((l: any) => l.code === 'R01');
     expect(r01).toHaveLength(12);
@@ -62,23 +68,26 @@ describe('stored budgets (VER-01..04)', () => {
 
   it('draft can be updated; business-rule error → 422 and nothing saved', async () => {
     const bad = structuredClone(budget); bad.months[6].occupancy = 130;
-    expect((await app.inject({ method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: bad })).statusCode).toBe(422);
+    expect((await app.inject({ headers: h(), method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: bad })).statusCode).toBe(422);
     const ok = structuredClone(budget); ok.months[6].adr = 240;
-    const r = await app.inject({ method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: ok });
+    const r = await app.inject({ headers: h(), method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: ok });
     expect(r.statusCode).toBe(200);
     expect(r.json().active_version.result.lines.KPI_ADR.months[6]).toBe(240);
   });
 
   it('approve locks the budget (VER-02)', async () => {
-    const a = await app.inject({ method: 'POST', url: `/v1/budgets/${budgetId}/approve`, payload: { approved_by: 'Otel sahibi' } });
-    expect(a.json().active_version).toMatchObject({ status: 'approved', approved_by: 'Otel sahibi' });
-    const u = await app.inject({ method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: budget });
+    const c = await app.inject({ headers: h(), method: 'POST', url: `/v1/budgets/${budgetId}/approve` });
+    expect(c.statusCode).toBe(403); // danışman (Cenk) onaylayamaz
+    const a = await app.inject({ headers: yetki(sahip.token), method: 'POST', url: `/v1/budgets/${budgetId}/approve` });
+    expect(a.statusCode).toBe(200);
+    expect(a.json().active_version).toMatchObject({ status: 'approved', approved_by: 'Otel Sahibi' });
+    const u = await app.inject({ headers: h(), method: 'PUT', url: `/v1/budgets/${budgetId}`, payload: budget });
     expect(u.statusCode).toBe(409);
     expect(u.json().error).toBe('budget_locked');
   });
 
   it('revision opens v2 draft with reason, v1 archived (VER-03)', async () => {
-    const r = await app.inject({ method: 'POST', url: `/v1/budgets/${budgetId}/revisions`, payload: { reason: 'Kira artışı', requested_by: 'Otel sahibi' } });
+    const r = await app.inject({ headers: h(), method: 'POST', url: `/v1/budgets/${budgetId}/revisions`, payload: { reason: 'Kira artışı', requested_by: 'Otel sahibi' } });
     expect(r.statusCode).toBe(201);
     const j = r.json();
     expect(j.active_version).toMatchObject({ number: 2, status: 'draft' });
@@ -88,8 +97,8 @@ describe('stored budgets (VER-01..04)', () => {
   });
 
   it('unknown budget → 404', async () => {
-    expect((await app.inject({ method: 'GET', url: '/v1/budgets/00000000-0000-0000-0000-000000000000' })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/v1/budgets/abc' })).statusCode).toBe(404);
+    expect((await app.inject({ headers: h(), method: 'GET', url: '/v1/budgets/00000000-0000-0000-0000-000000000000' })).statusCode).toBe(404);
+    expect((await app.inject({ headers: h(), method: 'GET', url: '/v1/budgets/abc' })).statusCode).toBe(404);
   });
 });
 

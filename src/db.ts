@@ -4,6 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
+const RLS_ROLU = process.env.RLS_ROLU ?? 'gina_app';
+if (!/^[a-z_][a-z0-9_]*$/.test(RLS_ROLU)) throw new Error('RLS_ROLU geçersiz');
+
 export function createDb(url = process.env.DATABASE_URL ?? 'postgres://gina:gina@localhost/gina'): Db {
   const pool = new pg.Pool({ connectionString: url, max: 10 });
   pg.types.setTypeParser(1700, (v) => Number(v)); // numeric → number (yalnızca okuma; hesap Decimal ile yapılır)
@@ -37,6 +40,8 @@ export async function tx<T>(db: Db, otelIds: string[], fn: (c: Tx) => Promise<T>
   try {
     await c.query('begin');
     await c.query("select set_config('app.otel_ids', $1, true)", [`{${otelIds.join(',')}}`]);
+    // Tablo sahibi ve süper kullanıcı RLS'i atlar; kısıtlı role geçerek otel ayrımını veritabanına uygulatırız (ADR-006).
+    await c.query(`set local role ${RLS_ROLU}`);
     const r = await fn(c);
     await c.query('commit');
     return r;
