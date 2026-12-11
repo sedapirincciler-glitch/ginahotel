@@ -7,9 +7,10 @@ import { Calendar } from './Calendar.js';
 import { NewReservation, ReservationDrawer, Reservations } from './Reservations.js';
 import { Alerts, Rates, SetupPage } from './Setup.js';
 import { ChannelSimulator, WebBooking } from './Simulators.js';
+import { Team } from './Team.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'rates', 'setup', 'channel', 'booking', 'alerts'] as const;
+const PAGES = ['calendar', 'reservations', 'rates', 'setup', 'team', 'channel', 'booking', 'alerts'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -24,7 +25,9 @@ export interface Session {
 const DEMO_ONLY: Page[] = ['channel', 'booking'];
 
 export function App(props: { api: Api; hotelId: string; hotelName: string; today: string; initialLocale: Locale; demo?: AppCtx['demo']; session?: Session }) {
-  const pages = PAGES.filter((p) => props.demo || !DEMO_ONLY.includes(p));
+  // The demo has no sign-in, so no team page; the real app has no simulators
+  const myRole = props.session?.hotels.find((h) => h.hotel_id === props.hotelId)?.role;
+  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !(p === 'team' && myRole === 'staff')));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
   const [page, setPage] = useState<Page>(readHash());
   const [version, setVersion] = useState(0);
@@ -94,6 +97,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'channel' && props.demo && <ChannelSimulator />}
           {page === 'booking' && props.demo && <WebBooking />}
           {page === 'alerts' && <Alerts />}
+          {page === 'team' && props.session && <Team />}
         </main>
       </div>
       {resId && <ReservationDrawer id={resId} onClose={() => setResId(null)} />}
