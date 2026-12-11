@@ -2,6 +2,7 @@
  * Stored budgets (VER-01..04). All routes need `Authorization: Bearer <token>` (ADR-006).
  *
  *   POST /v1/hotels/:hotelId/budgets         create budget for a year (version 1, draft)      budget.edit
+ *   GET  /v1/hotels/:hotelId/budgets         the hotel's budgets (year, active version)        budget.read
  *   GET  /v1/budgets/:id                     active version + version history                 budget.read
  *   GET  /v1/budgets/:id/lines               long format, same as the Excel "Aktarım" sheet   budget.read
  *   PUT  /v1/budgets/:id                     update the draft (refused when approved)          budget.edit
@@ -13,7 +14,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../../db.js';
 import { BudgetInputError } from '../../modules/budget/types.js';
-import { BudgetError, approve, budgetHotel, budgetLines, createBudget, getBudget, openRevision, updateDraft, type BudgetBody } from '../../modules/budget/repository.js';
+import { BudgetError, listBudgets, approve, budgetHotel, budgetLines, createBudget, getBudget, openRevision, updateDraft, type BudgetBody } from '../../modules/budget/repository.js';
 import type { Action } from '../../modules/auth/permissions.js';
 import { budgetInputSchema } from './budgets.js';
 import { requireHotelPermission, requireSession, sessionUser } from '../guard.js';
@@ -57,6 +58,10 @@ export function storedBudgetRoutes(db: Db) {
         const id = await createBudget(db, req.params.hotelId, year, body, actor(req));
         return reply.code(201).send(await getBudget(db, id));
       } catch (e) { return handleError(e, reply); }
+    });
+
+    app.get<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/budgets', { schema: { tags, security, summary: "The hotel's budgets" } }, async (req, reply) => {
+      try { requireHotelPermission(req, req.params.hotelId, 'budget.read'); return { budgets: await listBudgets(db, req.params.hotelId) }; } catch (e) { return handleError(e, reply); }
     });
 
     app.get<{ Params: { id: string } }>('/v1/budgets/:id', { schema: { tags, security, summary: 'Active version and history' } }, async (req, reply) => {

@@ -18,6 +18,8 @@ import { completeFakePayment, type FakePaymentState } from '../../../src/integra
 import type { FakeState } from '../../../src/modules/channel/adapters/fake.js';
 import type { BookingEvent } from '../../../src/modules/channel/types.js';
 import { PmsError } from '../../../src/modules/pms/setup.js';
+import { budgetVariance, performance } from '../../../src/modules/budget/performance.js';
+import { listBudgets } from '../../../src/modules/budget/repository.js';
 
 export interface DemoContext {
   db: Db;
@@ -36,6 +38,7 @@ type Handler = (ctx: DemoContext, p: Record<string, string>, body: any, q: Recor
 const STATUS: Record<string, Record<string, number>> = {
   PmsError: { not_found: 404, conflict: 409, invalid_request: 422, room_occupied: 409, not_available: 409, invalid_state: 409, managed_by_channel: 409, balance_not_zero: 409 },
   FolioError: { not_found: 404, folio_closed: 409, balance_not_zero: 409, already_reversed: 409, invalid_amount: 422 },
+  BudgetError: { not_found: 404, conflict: 409, locked: 409 },
   BookingError: { invalid_request: 422, not_available: 409, not_found: 404, hold_expired: 410, invalid_state: 409, payment_not_configured: 409, booking_disabled: 409 },
 };
 
@@ -81,6 +84,10 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', (ctx, p, b) => inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id }))],
+  // performance (ADR-011)
+  ['GET', '/v1/hotels/:hotelId/performance', (ctx, p, _b, q) => performance(ctx.db, H(ctx, p), Number(q.year))],
+  ['GET', '/v1/hotels/:hotelId/budgets', async (ctx, p) => ({ budgets: await listBudgets(ctx.db, H(ctx, p)) })],
+  ['GET', '/v1/budgets/:id/variance', (ctx, p) => budgetVariance(ctx.db, p.id)],
   ['GET', '/v1/hotels/:hotelId/alerts', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => ({ alerts: await listAlerts(c, h, (q.status ?? 'open') as any) }))],
   ['POST', '/v1/hotels/:hotelId/alerts/:id/close', (ctx, p) => inHotel(ctx, p, async (c, h) => { await closeAlert(c, h, Number(p.id)); return { ok: true }; })],
 

@@ -169,3 +169,10 @@ export async function budgetLines(db: Db, budgetId: string) {
      from budget_line l join budget_version v on v.id = l.version_id
      where v.budget_id = $1 and v.status in ('draft','approved') order by l.line_code, l.month`, [budgetId])).rows);
 }
+
+/** The hotel's budgets with their active version (for the performance screen). */
+export async function listBudgets(db: Db, hotelId: string) {
+  return tx(db, [hotelId], async (c) => (await c.query(
+    `select b.id, b.year, v.number as version, v.status from budget b join budget_version v on v.budget_id = b.id and v.status in ('draft','approved')
+     where b.hotel_id = $1 order by b.year desc`, [hotelId])).rows);
+}
