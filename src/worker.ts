@@ -4,9 +4,11 @@
  * Channel inbox processing and ARI pushes are added here when the first real channel manager adapter is connected.
  */
 import { createDb, migrate } from './db.js';
+import { dataRegion } from './config.js';
 import { runDueJobs } from './integration/jobs.js';
 import { expireHolds, registerPaymentJobs } from './modules/booking/engine.js';
 
+dataRegion(); // R-03
 const db = createDb();
 await migrate(db);
 registerPaymentJobs(db);

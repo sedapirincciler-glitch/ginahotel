@@ -4,7 +4,7 @@
 |---|---|
 | Durum | Kabul edildi (taslak v1), 10 Aralık 2026 |
 | Genelleştirdiği | ADR-002 (kanal yöneticisi katmanı) |
-| İlgili | Sistem_Mimarisi.md İ2 (hazır al), İ3 (adaptör), İ4 (veri Türkiye'de), İ5 (sunucu doğrulamadan güven yok), İ6 (idempotent dış çağrı), §7.1 (entegrasyon sırası); Light_PMS_Kapsami.md |
+| İlgili | Sistem_Mimarisi.md İ2 (hazır al), İ3 (adaptör), İ4 (veri Türkiye'de — ADR-010 ile değişti: veri otelin bölgesinde), İ5 (sunucu doğrulamadan güven yok), İ6 (idempotent dış çağrı), §7.1 (entegrasyon sırası); Light_PMS_Kapsami.md |
 
 ## 1. Entegrasyon envanteri
 

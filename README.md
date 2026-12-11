@@ -37,7 +37,7 @@ npm run worker    # arka plan işleri (aynı kod, ayrı süreç)
 ADMIN_PASSWORD='...' npm run admin:create -- cenk@ginahotel.com "Cenk"
 ```
 
-Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `ENCRYPTION_KEY_V1` (32 bayt, base64; 2FA sırları ve entegrasyon anahtarları bununla şifrelenir), ters vekil arkasındaysa `TRUST_PROXY=1`.
+Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `DATA_REGION` (`eu` varsayılan, ADR-010), `ENCRYPTION_KEY_V1` (32 bayt, base64; 2FA sırları ve entegrasyon anahtarları bununla şifrelenir), ters vekil arkasındaysa `TRUST_PROXY=1`.
 
 ## Anahtar kuralları
 

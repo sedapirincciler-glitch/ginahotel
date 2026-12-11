@@ -5,4 +5,5 @@ import m3 from '../../../db/migrations/003_integration.sql';
 import m4 from '../../../db/migrations/004_pms_channel.sql';
 import m5 from '../../../db/migrations/005_folio_booking.sql';
 import m6 from '../../../db/migrations/006_pms_operations.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6]];
+import m7 from '../../../db/migrations/007_data_region.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7]];

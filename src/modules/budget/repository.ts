@@ -4,6 +4,7 @@
  *  - VER-02: draft → approved; an approved budget is locked. Only the hotel owner approves (checked in the API: budget.approve).
  *  - VER-03: changing an approved budget opens a new version (number + 1) with a reason; the old one is archived, never deleted.
  */
+import { dataRegion } from '../../config.js';
 import { tx, type Db, type Tx } from '../../db.js';
 import { calculateBudget, type ApiInput } from '../../api/v1/budgets.js';
 import { ALL_KEYS } from './keys.js';
@@ -59,7 +60,9 @@ async function writeLines(c: Tx, versionId: string, hotelId: string, input: ApiI
 
 /** Creates a hotel. Runs as the system (before anyone is a member of it). */
 export async function createHotel(db: Db, h: { name: string; room_count: number; reporting_currency: 'EUR' | 'TRY' }) {
-  const r = await db.query('insert into hotel (name, room_count, reporting_currency) values ($1,$2,$3) returning id', [h.name, h.room_count, h.reporting_currency]);
+  // R-02: a hotel is created in the region of the deployment that serves it (ADR-010)
+  const r = await db.query('insert into hotel (name, room_count, reporting_currency, data_region) values ($1,$2,$3,$4) returning id',
+    [h.name, h.room_count, h.reporting_currency, dataRegion()]);
   return r.rows[0].id as string;
 }
 

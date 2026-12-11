@@ -1,5 +1,8 @@
 import { buildApp } from './api/app.js';
 import { createDb, migrate } from './db.js';
+import { dataRegion } from './config.js';
+
+console.log(`GinaHotel API · data region ${dataRegion()}`); // R-03: an unknown region stops the start
 
 const db = createDb();
 await migrate(db);
