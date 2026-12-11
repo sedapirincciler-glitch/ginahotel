@@ -15,6 +15,7 @@ import { checkinRoutes } from './v1/checkin.js';
 import { moduleRoutes } from './v1/modules.js';
 import { taskRoutes } from './v1/tasks.js';
 import { propertyRoutes } from './v1/property.js';
+import { onboardingRoutes } from './v1/onboarding.js';
 import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
 import { pmsRoutes } from './v1/pms.js';
@@ -93,6 +94,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(checkinRoutes(opts.db));
     await app.register(taskRoutes(opts.db));
     await app.register(propertyRoutes(opts.db));
+    await app.register(onboardingRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

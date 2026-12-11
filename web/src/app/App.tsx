@@ -14,10 +14,11 @@ import { CheckinPage } from './Checkin.js';
 import { GuestPhone } from './GuestPhone.js';
 import { HousekeepingPage, TasksPage } from './Tasks.js';
 import { PropertyPage } from './Property.js';
+import { OnboardingPage } from './Onboarding.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'property', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules'] as const;
+const PAGES = ['calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'performance', 'budget', 'property', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
 type Page = typeof PAGES[number];
 const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'calendar';
 
@@ -36,7 +37,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
   const myRole = props.session?.hotels.find((h) => h.hotel_id === props.hotelId)?.role;
   const [modules, setModules] = useState<ModuleRow[] | null>(null);
   const moduleOn = (p: Page) => !PAGE_MODULE[p] || !!modules?.some((m) => m.key === PAGE_MODULE[p] && m.enabled);
-  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget') && myRole === 'staff')))
+  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget' || p === 'onboarding') && myRole === 'staff')))
     .filter((p) => modules == null ? !PAGE_MODULE[p] || p === 'calendar' : moduleOn(p));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
   const [page, setPage] = useState<Page>(readHash());
@@ -48,7 +49,13 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
 
   useEffect(() => { const h = () => setPage(readHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
-  useEffect(() => { props.api('GET', `/v1/hotels/${props.hotelId}/modules`).then((d) => setModules(d.modules)).catch(() => setModules([])); }, [props.hotelId]);
+  const loadModules = () => props.api('GET', `/v1/hotels/${props.hotelId}/modules`).then((d) => setModules(d.modules)).catch(() => setModules([]));
+  useEffect(() => { loadModules(); }, [props.hotelId]);
+  // O-01: an owner or consultant who has not finished the wizard starts there
+  useEffect(() => {
+    if (props.demo || !(myRole === 'owner' || myRole === 'consultant') || location.hash) return;
+    props.api('GET', `/v1/hotels/${props.hotelId}/onboarding`).then((o) => { if (!o.completed_at) { location.hash = 'onboarding'; setPage('onboarding'); } }).catch(() => {});
+  }, [props.hotelId]);
   // a page of a module that is off: go to the first page that is on
   useEffect(() => { if (modules && !pages.includes(page)) { const first = pages[0] ?? 'modules'; location.hash = first; setPage(first); } }, [modules, page]);
   useEffect(() => { props.api('GET', `/v1/hotels/${props.hotelId}/alerts`).then((d) => setAlertCount(d.alerts.length)).catch(() => {}); }, [version]);
@@ -118,6 +125,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'booking' && props.demo && <WebBooking />}
           {page === 'alerts' && <Alerts />}
           {page === 'team' && props.session && <Team />}
+          {page === 'onboarding' && <OnboardingPage go={(p) => go(p as Page)} onModules={loadModules} />}
           {page === 'modules' && <ModulesPage canManage={!!props.demo || myRole === 'owner' || myRole === 'consultant'} onChanged={setModules} />}
         </main>
       </div>

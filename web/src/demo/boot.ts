@@ -206,6 +206,8 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const l = await ck.sendLink(db, hotelId, await byName('Olivia Brown'), ctx.ci.baseUrl);
     for (let i = 0; i < 3; i++) await verify(tokenOf(l.link), 1, 'low_face_match', 'Olivia', 'Brown');
   }
+  // the wizard was finished when the hotel was set up (ADR-017); it can be opened again from the menu
+  await db.query(`insert into onboarding (hotel_id, stage, answers, step, completed_at) values ($1, 'operating', $2, 'done', now())`, [hotelId, JSON.stringify({ has_pms: 'none', reception: 'no', uses_otas: true, wants_website: true })]);
   // the hotel information (ADR-016): mostly filled in, a few gaps to show what is missing
   await tx(db, [hotelId], async (c) => {
     await prop.saveProfile(c, hotelId, {

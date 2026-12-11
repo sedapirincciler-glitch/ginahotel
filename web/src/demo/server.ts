@@ -29,6 +29,9 @@ import { BudgetInputError } from '../../../src/modules/budget/types.js';
 import { listModules, moduleGate, ModuleError, setModule } from '../../../src/modules/platform/modules.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as prop from '../../../src/modules/property/property.js';
+import * as ob from '../../../src/modules/onboarding/onboarding.js';
+import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
+const extractor = fakeDocumentExtractor();
 import { createHash } from 'node:crypto';
 import { calculateBudget } from '../../../src/api/v1/budgets.js';
 
@@ -100,6 +103,14 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // onboarding (ADR-017)
+  ['GET', '/v1/hotels/:hotelId/onboarding', (ctx, p) => inHotel(ctx, p, (c, h) => ob.getState(c, h))],
+  ['PUT', '/v1/hotels/:hotelId/onboarding', (ctx, p, b) => inHotel(ctx, p, (c, h) => ob.saveState(c, h, b, ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/onboarding/modules', async (ctx, p, b) => ({ modules: await ob.applyModules(ctx.db, H(ctx, p), b.modules ?? [], ctx.user.id) })],
+  ['POST', '/v1/hotels/:hotelId/onboarding/extract', (ctx, _p, b) => ob.extract(extractor, String(b.text ?? ''), b.locale ?? 'tr')],
+  ['POST', '/v1/hotels/:hotelId/onboarding/import-rooms', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ created: await ob.importRooms(c, h, b.room_types ?? []) }))],
+  ['POST', '/v1/hotels/:hotelId/consulting-requests', (ctx, p, b) => inHotel(ctx, p, async (c, h) => ({ id: await ob.requestConsulting(c, h, b, ctx.user.id) }))],
+  ['POST', '/v1/hotels/:hotelId/onboarding/complete', (ctx, p) => inHotel(ctx, p, (c, h) => ob.complete(c, h, ctx.user.id))],
   // property profile "Tesisim" (ADR-016)
   ['GET', '/v1/hotels/:hotelId/property', (ctx, p) => inHotel(ctx, p, (c, h) => prop.getProfile(c, h))],
   ['PUT', '/v1/hotels/:hotelId/property', (ctx, p, b) => inHotel(ctx, p, (c, h) => prop.saveProfile(c, h, b, ctx.user.id))],
@@ -284,10 +295,11 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
         const gate = await moduleGate(ctx.db, pattern, params, pub ? undefined : () => true);
         if (gate) return gate;
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
-        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link|tasks|requests)$/.test(u.pathname) ? 201 : 200, body: r };
+        return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link|tasks|requests|consulting-requests)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof ob.OnboardingError) return { status: e.code === 'conflict' ? 409 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof prop.PropertyError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof tk.TaskError) return { status: ({ not_found: 404, invalid_state: 409, invalid_request: 422 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof ModuleError) return { status: e.code === 'unknown_module' ? 404 : 409, body: { error: `module_${e.code}`, message: e.message, params: e.params } };
