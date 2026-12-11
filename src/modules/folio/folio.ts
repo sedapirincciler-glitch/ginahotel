@@ -5,6 +5,9 @@
  *  F-03 Amounts are signed by their effect on the balance: charges and refunds +, payments −. Balance = sum of lines.
  *  F-04 A closed folio takes no new lines. It closes only at a zero balance.
  *  F-05 A line with an idempotency key is written once (POS receipt, payment webhook, retried request).
+ *  F-06 A new folio opens with the reservation's accommodation charges, one line per room and night, from night revenue
+ *       (the same numbers the reports use). Whatever the source: own engine, channel manager or manual entry.
+ *  F-07 If the reservation changes later, the folio is not rewritten; the desk gets an alert (FOL-RES-CHANGED).
  * All functions run inside a hotel transaction (tx), so RLS applies.
  */
 import { Decimal } from 'decimal.js';
@@ -39,9 +42,39 @@ export async function ensureFolio(c: Tx, hotelId: string, reservationId: string)
   if (existing.rowCount) return existing.rows[0].id;
   const r = await c.query(
     `insert into folio (hotel_id, reservation_id, currency) select hotel_id, id, currency from reservation where id = $1 and hotel_id = $2
-     on conflict (reservation_id) do update set reservation_id = excluded.reservation_id returning id`, [reservationId, hotelId]);
-  if (!r.rowCount) throw new FolioError('not_found', 'Reservation not found');
-  return r.rows[0].id;
+     on conflict (reservation_id) do nothing returning id`, [reservationId, hotelId]);
+  if (!r.rowCount) {
+    const again = await c.query('select id from folio where reservation_id = $1', [reservationId]); // opened at the same moment by someone else
+    if (again.rowCount) return again.rows[0].id;
+    throw new FolioError('not_found', 'Reservation not found');
+  }
+  const folioId = r.rows[0].id as string;
+  // F-06
+  const nights = (await c.query(
+    `select n.reservation_room_id, n.night::text, n.gross_amount, n.net_amount, n.currency, h.vat_rate, h.accommodation_tax_rate,
+            coalesce(rt.name, rr.external_room_type, 'Room') as room_type, coalesce(rp.name, rr.external_rate_plan) as rate_plan
+     from night_revenue n
+     join reservation_room rr on rr.id = n.reservation_room_id
+     join hotel h on h.id = n.hotel_id
+     left join room_type rt on rt.id = rr.room_type_id
+     left join rate_plan rp on rp.id = rr.rate_plan_id
+     where rr.reservation_id = $1 and n.gross_amount > 0 order by n.night, rr.id`, [reservationId])).rows;
+  for (const n of nights) {
+    await postLine(c, { hotelId, folioId, kind: 'charge', description: `Accommodation ${n.night} · ${n.room_type}${n.rate_plan ? ` · ${n.rate_plan}` : ''}`,
+      amount: new Decimal(n.gross_amount).toFixed(2), currency: n.currency, netAmount: n.net_amount == null ? null : new Decimal(n.net_amount).toFixed(2),
+      vatRate: n.net_amount == null ? null : n.vat_rate, accommodationTaxRate: n.net_amount == null ? null : n.accommodation_tax_rate,
+      serviceDate: n.night, idempotencyKey: `res:${reservationId}:room:${n.reservation_room_id}:night:${n.night}` });
+  }
+  return folioId;
+}
+
+/** Accommodation charges opened by F-06 that are not reversed yet (used by cancellation and hold expiry) */
+export async function reverseAccommodation(c: Tx, hotelId: string, folioId: string, reason: string, userId?: string) {
+  const lines = (await c.query(
+    `select l.id from folio_line l where l.folio_id = $1 and l.kind = 'charge' and l.idempotency_key like 'res:%:night:%'
+       and not exists (select 1 from folio_line x where x.reverses_line_id = l.id) order by l.id`, [folioId])).rows;
+  for (const l of lines) await reverseLine(c, hotelId, folioId, Number(l.id), reason, userId);
+  return lines.length;
 }
 
 async function openFolio(c: Tx, folioId: string) {

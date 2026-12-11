@@ -16,6 +16,8 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 | Kanal yöneticisi katmanı | `src/modules/channel/`, ADR-002 | Ortak adaptör arayüzü; gelen rezervasyon (tekil, sürüm sıralı, fazla satış uyarısı), müsaitlik/fiyat gönderimi (birleştirme, tam senkron), webhook `POST /v1/channel-connections/{id}/webhook`. Gerçek adaptör henüz yok; sahte adaptörle test ediliyor |
 | Kendi rezervasyon motorumuz | `src/modules/booking/`, `src/api/v1/booking.ts`, ADR-008 | Teklif (fiyat sunucuda, kısıtlar), 15 dk tutma (fazla satış yok), ön ödeme / tam ödeme / otelde ödeme, imzalı ödeme bildirimi + sağlayıcıdan yeniden okuma, süresi dolan tutma, geç gelen ödemede iade işi. Ödeme şimdilik sahte sağlayıcıyla; iyzico adaptörü bekliyor |
 | Folyo (misafir hesabı) | `src/modules/folio/`, ADR-008 | Konaklama, ekstra, ödeme (online, POS, nakit, havale, OTA), iade. Satır silinmez, ters kayıtla düzeltilir; bakiye sıfırsa kapanır |
+| PMS kurulumu ve resepsiyon | `src/modules/pms/setup.ts`, `operations.ts`, `src/api/v1/pms.ts`, ADR-009 | Oda tipi, oda, fiyat planı, tarih aralığına toplu fiyat/kısıt (hafta günü seçimiyle), arızalı oda; takvim, liste, elle rezervasyon, oda atama, check-in/out, iptal |
+| Arayüz dili | `PATCH /v1/me` | Kullanıcı başına `tr` / `en` (ADR-007) |
 | Worker | `src/worker.ts` (`npm run worker`) | 15 sn'de bir: süresi dolan tutmalar, entegrasyon işleri (iade vb.) |
 | Entegrasyon katmanı | `src/integration/`, ADR-003 | Şifreli bağlantılar, gelen kutusu, iş kuyruğu, hata sınıfları, çağrı kaydı, sağlık; sözleşmeler `src/integration/contracts/` |
 | Test konsolu | `tools/api-test/` | Cenk için; `node tools/api-test/build.mjs` ile üretilir |
@@ -49,7 +51,6 @@ Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `ENCRYPTION_KEY_V1
 ## Sıradaki
 
 1. Ekranlar (React, PWA, Türkçe + İngilizce — ADR-007): giriş + 2FA kurulumu, misafir rezervasyon sayfası, PMS takvimi, folyo, bütçe.
-2. PMS yönetim API'leri: oda tipi, oda, fiyat planı, günlük fiyat ve kısıt girişi; rezervasyon listesi, iptal, check-in/out.
-3. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
-4. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
-5. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.
+2. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
+3. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
+4. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.

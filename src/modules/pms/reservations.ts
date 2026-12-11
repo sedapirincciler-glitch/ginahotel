@@ -122,6 +122,7 @@ export async function writeReservation(c: Tx, r: ReservationInput): Promise<{ id
     r.checkIn, r.checkOut, r.currency, r.total, r.taxIncluded ?? null, r.commission ?? null, r.guest?.name ?? null, r.guest?.email ?? null,
     r.guest?.phone ?? null, r.paymentStatus ?? 'unknown', r.paymentRef ?? null, r.unmapped ?? false, r.bookedAt ?? null, r.cancelledAt ?? null];
   let id: string;
+  let keptRooms: { room_type_id: string; room_id: string }[] = [];
   if (existing) {
     id = existing.id;
     await c.query(
@@ -130,7 +131,13 @@ export async function writeReservation(c: Tx, r: ReservationInput): Promise<{ id
          payment_status=$18, payment_ref=$19, unmapped=$20, booked_at=coalesce($21, booked_at), cancelled_at=$22,
          overbooked=false, updated_at=now()
        where id=$23 and hotel_id=$1`, [...v, id]);
+    // Keep room assignments across rewrites (a channel revision must not undo the desk's assignment) while the room type stays
+    keptRooms = (await c.query('select room_type_id, room_id from reservation_room where reservation_id = $1 and room_id is not null order by id', [id])).rows;
     await c.query('delete from reservation_room where reservation_id = $1', [id]);
+    if ((await c.query(`select 1 from folio where reservation_id = $1 and status = 'open'`, [id])).rowCount) {
+      await openAlert(c, { hotelId: r.hotelId, rule: 'FOL-RES-CHANGED', priority: 'medium', key: `res_changed:${id}`,
+        message: 'A reservation with an open folio was changed; check the accommodation charges on the folio.', reason: { reservationId: id } });
+    }
   } else {
     id = (await c.query(
       `insert into reservation (hotel_id, source, connection_id, external_id, external_version, channel, status, hold_expires_at, check_in, check_out, currency, total,
@@ -143,10 +150,12 @@ export async function writeReservation(c: Tx, r: ReservationInput): Promise<{ id
   const fallback = new Decimal(r.total).div(Math.max(1, r.rooms.length));
   const counts = r.status === 'confirmed';
   for (const room of r.rooms) {
+    const keep = keptRooms.findIndex((k) => k.room_type_id === room.roomTypeId);
+    const roomId = keep >= 0 ? keptRooms.splice(keep, 1)[0].room_id : null;
     const rr = (await c.query(
-      `insert into reservation_room (reservation_id, hotel_id, room_type_id, rate_plan_id, external_room_type, external_rate_plan, adults, children)
-       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-      [id, r.hotelId, room.roomTypeId, room.ratePlanId ?? null, room.externalRoomType ?? null, room.externalRatePlan ?? null, room.adults, room.children])).rows[0].id;
+      `insert into reservation_room (reservation_id, hotel_id, room_type_id, rate_plan_id, external_room_type, external_rate_plan, adults, children, room_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+      [id, r.hotelId, room.roomTypeId, room.ratePlanId ?? null, room.externalRoomType ?? null, room.externalRatePlan ?? null, room.adults, room.children, roomId])).rows[0].id;
     const { method, rows } = roomNights(room, days, fallback);
     for (const n of rows) {
       await c.query(

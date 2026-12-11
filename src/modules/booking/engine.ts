@@ -25,7 +25,7 @@ import { get as getProvider } from '../../integration/registry.js';
 import type { PaymentEvent, PaymentProvider, PaymentResult } from '../../integration/contracts/payment.js';
 import type { AdapterContext } from '../channel/types.js';
 import { lockRoomTypes, markAvailabilityDirty, negativeAvailability, nights, openAlert, writeReservation } from '../pms/reservations.js';
-import { ensureFolio, postLine, reverseLine } from '../folio/folio.js';
+import { ensureFolio, postLine, reverseAccommodation } from '../folio/folio.js';
 import { randomToken, sha256 } from '../auth/crypto.js';
 
 export const HOLD_MINUTES = 15;
@@ -141,13 +141,7 @@ export async function hold(db: Db, hotelId: string, h: HoldRequest) {
     if ((await negativeAvailability(c, w.affectedRoomTypes, w.affectedDays)).length) throw new BookingError('not_available', 'This room is no longer available for these dates');
     await c.query('update reservation set idempotency_key = $2, guest_token_hash = $3 where id = $1', [w.id, h.idempotencyKey, sha256(guestToken)]);
 
-    const hotel = (await c.query('select vat_rate, accommodation_tax_rate from hotel where id = $1', [hotelId])).rows[0];
-    const folioId = await ensureFolio(c, hotelId, w.id);
-    for (const n of offer.nights) {
-      await postLine(c, { hotelId, folioId, kind: 'charge', description: `Accommodation ${n.day} · ${offer.roomTypeName} · ${offer.ratePlanName}`,
-        amount: n.gross, currency: offer.currency, netAmount: n.net, vatRate: hotel.vat_rate, accommodationTaxRate: hotel.accommodation_tax_rate,
-        serviceDate: n.day, idempotencyKey: `res:${w.id}:night:${n.day}` });
-    }
+    await ensureFolio(c, hotelId, w.id); // opens with the nights as charges (F-06)
     return { ...(await reservationView(c, w.id)), guestToken, replayed: false };
   });
 }
@@ -308,12 +302,7 @@ export async function expireHolds(db: Db): Promise<number> {
         await c.query(`update payment set status = 'expired', updated_at = now() where reservation_id = $1 and status = 'pending'`, [r.id]);
         // B-10
         const f = (await c.query(`select id from folio where reservation_id = $1 and status = 'open'`, [r.id])).rows[0];
-        if (f) {
-          const charges = (await c.query(
-            `select l.id from folio_line l where l.folio_id = $1 and l.kind = 'charge' and l.reverses_line_id is null
-               and not exists (select 1 from folio_line x where x.reverses_line_id = l.id) order by l.id`, [f.id])).rows;
-          for (const l of charges) await reverseLine(c, hotelId, f.id, Number(l.id), 'hold expired');
-        }
+        if (f) await reverseAccommodation(c, hotelId, f.id, 'hold expired');
       }
       return expired.length;
     });

@@ -25,6 +25,8 @@ export const DURATION = { fullHours: 12, stepMinutes: 10, invitationHours: 72, l
 
 export interface SessionUser {
   id: string; email: string; name: string; isPlatformAdmin: boolean;
+  /** Interface language (ADR-007) */
+  locale: Locale;
   memberships: Map<string, Role>;
   sessionId: string;
 }
@@ -151,11 +153,18 @@ export async function resolveSession(db: Db, token: string): Promise<SessionUser
     `update user_session s set last_used_at = now()
      from app_user u
      where s.token_hash = $1 and s.stage = 'full' and s.expires_at > now() and u.id = s.user_id and u.status = 'active' and u.totp_enabled
-     returning s.id as session_id, u.id, u.email, u.name, u.is_platform_admin`, [sha256(token)]);
+     returning s.id as session_id, u.id, u.email, u.name, u.is_platform_admin, u.locale`, [sha256(token)]);
   if (!r.rowCount) return null;
   const u = r.rows[0];
   const m = await db.query('select hotel_id, role from membership where user_id = $1', [u.id]);
-  return { id: u.id, email: u.email, name: u.name, isPlatformAdmin: u.is_platform_admin, sessionId: u.session_id, memberships: new Map(m.rows.map((x) => [x.hotel_id, x.role])) };
+  return { id: u.id, email: u.email, name: u.name, isPlatformAdmin: u.is_platform_admin, locale: u.locale, sessionId: u.session_id, memberships: new Map(m.rows.map((x) => [x.hotel_id, x.role])) };
+}
+
+export const LOCALES = ['tr', 'en'] as const;
+export type Locale = typeof LOCALES[number];
+
+export async function setLocale(db: Db, userId: string, locale: Locale) {
+  await db.query('update app_user set locale = $2 where id = $1', [userId, locale]);
 }
 
 export async function logout(db: Db, sessionId: string) {

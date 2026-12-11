@@ -13,7 +13,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../../db.js';
 import {
   acceptInvitation, addMember, addMembership, changePassword, completeMfaSetup, hotelsByIds, listMembers, login, logout, ownerCount,
-  removeMember, resetMfa, startMfaSetup, verifyMfa,
+  removeMember, resetMfa, startMfaSetup, verifyMfa, setLocale, LOCALES, type Locale,
 } from '../../modules/auth/repository.js';
 import { canAssignRole, permissionTable, type Role } from '../../modules/auth/permissions.js';
 import { createHotel } from '../../modules/budget/repository.js';
@@ -79,9 +79,17 @@ export function authRoutes(db: Db, loginLimit: number) {
         const u = sessionUser(req);
         const names = new Map((await hotelsByIds(db, [...u.memberships.keys()])).map((h) => [h.id, h.name]));
         return {
-          id: u.id, email: u.email, name: u.name, is_platform_admin: u.isPlatformAdmin,
+          id: u.id, email: u.email, name: u.name, is_platform_admin: u.isPlatformAdmin, locale: u.locale,
           memberships: [...u.memberships].map(([hotelId, role]) => ({ hotel_id: hotelId, hotel_name: names.get(hotelId), role })),
         };
+      });
+
+      a.patch<{ Body: { locale: Locale } }>('/v1/me', {
+        schema: { tags, security, summary: 'Change your interface language (tr, en)',
+          body: { type: 'object', additionalProperties: false, required: ['locale'], properties: { locale: { enum: [...LOCALES] } } } },
+      }, async (req) => {
+        await setLocale(db, sessionUser(req).id, req.body.locale);
+        return { locale: req.body.locale };
       });
 
       a.get('/v1/roles', { schema: { tags, security, summary: 'Which role may do what' } }, async () => ({ permissions: permissionTable() }));
