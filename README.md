@@ -14,6 +14,9 @@ Sahip paneli ve modülleri. Mimari: `Sistem_Mimarisi.md` (GinaHotel projesi) —
 | Veritabanı | `db/migrations/` | Her işlem `gina_app` rolüyle çalışır, RLS (`app.hotel_ids`) çalışma anında uygulanır; alt tablolar `(id, hotel_id)` ile bağlı. `tests/tenancy.test.ts` bütün tabloları denetler |
 | PMS çekirdeği | `db/migrations/004_pms_channel.sql`, `src/modules/pms/` | Oda tipi, oda, fiyat planı, günlük fiyat ve kısıtlar, rezervasyon defteri, gece geliri, müsaitlik |
 | Kanal yöneticisi katmanı | `src/modules/channel/`, ADR-002 | Ortak adaptör arayüzü; gelen rezervasyon (tekil, sürüm sıralı, fazla satış uyarısı), müsaitlik/fiyat gönderimi (birleştirme, tam senkron), webhook `POST /v1/channel-connections/{id}/webhook`. Gerçek adaptör henüz yok; sahte adaptörle test ediliyor |
+| Kendi rezervasyon motorumuz | `src/modules/booking/`, `src/api/v1/booking.ts`, ADR-008 | Teklif (fiyat sunucuda, kısıtlar), 15 dk tutma (fazla satış yok), ön ödeme / tam ödeme / otelde ödeme, imzalı ödeme bildirimi + sağlayıcıdan yeniden okuma, süresi dolan tutma, geç gelen ödemede iade işi. Ödeme şimdilik sahte sağlayıcıyla; iyzico adaptörü bekliyor |
+| Folyo (misafir hesabı) | `src/modules/folio/`, ADR-008 | Konaklama, ekstra, ödeme (online, POS, nakit, havale, OTA), iade. Satır silinmez, ters kayıtla düzeltilir; bakiye sıfırsa kapanır |
+| Worker | `src/worker.ts` (`npm run worker`) | 15 sn'de bir: süresi dolan tutmalar, entegrasyon işleri (iade vb.) |
 | Entegrasyon katmanı | `src/integration/`, ADR-003 | Şifreli bağlantılar, gelen kutusu, iş kuyruğu, hata sınıfları, çağrı kaydı, sağlık; sözleşmeler `src/integration/contracts/` |
 | Test konsolu | `tools/api-test/` | Cenk için; `node tools/api-test/build.mjs` ile üretilir |
 
@@ -24,6 +27,7 @@ npm install
 export DATABASE_URL=postgres://gina:gina@localhost/gina
 npm test          # motor + API + veritabanı testleri (geçici test veritabanı açar)
 npm run dev       # http://localhost:3000/docs
+npm run worker    # arka plan işleri (aynı kod, ayrı süreç)
 
 # İlk GinaHotel yöneticisi (şifre ortam değişkeninde, kabuk geçmişine düşmesin)
 ADMIN_PASSWORD='...' npm run admin:create -- cenk@ginahotel.com "Cenk"
@@ -44,8 +48,8 @@ Canlıda zorunlu ortam değişkenleri: `NODE_ENV=production`, `ENCRYPTION_KEY_V1
 
 ## Sıradaki
 
-1. Folyo (misafir hesabı) ve self rezervasyon çekirdeği: teklif, 15 dk tutma, sahte ödeme sağlayıcısıyla onay — ADR-002.
-2. PMS ve rezervasyon API'leri (giriş ve rollerle).
-3. Ekranlar (React, PWA): giriş + 2FA kurulumu, PMS, bütçe.
+1. Ekranlar (React, PWA, Türkçe + İngilizce — ADR-007): giriş + 2FA kurulumu, misafir rezervasyon sayfası, PMS takvimi, folyo, bütçe.
+2. PMS yönetim API'leri: oda tipi, oda, fiyat planı, günlük fiyat ve kısıt girişi; rezervasyon listesi, iptal, check-in/out.
+3. iyzico adaptörü (sandbox) — sahte sağlayıcının geçtiği testlerin aynısından geçmeli.
 4. Davet e-postası: davet belirteci API cevabından kalkar, e-postayla gider.
 5. Bütçe Excel'inin "Aktarım" sayfasından içe aktarma.

@@ -7,6 +7,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Db } from '../db.js';
 import { AuthError, resolveSession, type SessionUser } from '../modules/auth/repository.js';
 import { isAllowed, type Action, type Role } from '../modules/auth/permissions.js';
+import { BookingError } from '../modules/booking/engine.js';
+import { FolioError } from '../modules/folio/folio.js';
+import { IntegrationError } from '../integration/errors.js';
 
 declare module 'fastify' {
   interface FastifyRequest { user: SessionUser | null }
@@ -46,9 +49,20 @@ const AUTH_STATUS: Record<AuthError['code'], number> = {
   invalid_credentials: 401, invalid_code: 401, invalid_token: 401, weak_password: 422, conflict: 409, not_found: 404,
 };
 
+const BOOKING_STATUS: Record<BookingError['code'], number> = {
+  invalid_request: 422, not_available: 409, not_found: 404, hold_expired: 410, invalid_state: 409, payment_not_configured: 409, booking_disabled: 409,
+};
+const FOLIO_STATUS: Record<FolioError['code'], number> = {
+  not_found: 404, folio_closed: 409, balance_not_zero: 409, already_reversed: 409, invalid_amount: 422,
+};
+
 /** Maps known errors to HTTP responses; returns undefined for anything else */
 export function handleKnownError(e: unknown, reply: FastifyReply) {
   if (e instanceof ApiError) return reply.code(e.status).send({ error: e.code, message: e.message });
   if (e instanceof AuthError) return reply.code(AUTH_STATUS[e.code]).send({ error: e.code, message: e.message });
+  if (e instanceof BookingError) return reply.code(BOOKING_STATUS[e.code]).send({ error: e.code, message: e.message });
+  if (e instanceof FolioError) return reply.code(FOLIO_STATUS[e.code]).send({ error: e.code, message: e.message });
+  // An external provider failed: no provider details to the client (they are in the call log)
+  if (e instanceof IntegrationError) return reply.code(502).send({ error: 'provider_error', message: 'An external service did not respond; try again' });
   return undefined;
 }

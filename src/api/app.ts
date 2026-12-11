@@ -6,6 +6,8 @@ import { budgetRoutes } from './v1/budgets.js';
 import { storedBudgetRoutes } from './v1/stored-budgets.js';
 import { channelRoutes } from './v1/channels.js';
 import { authRoutes } from './v1/auth.js';
+import { bookingRoutes } from './v1/booking.js';
+import { paymentWebhookRoutes } from './v1/payment-webhooks.js';
 import { handleKnownError } from './guard.js';
 import type { Db } from '../db.js';
 
@@ -13,7 +15,7 @@ export interface AppOptions {
   logger?: boolean;
   db?: Db;
   /** Requests per minute per IP. login: login, 2FA and invitation endpoints */
-  rateLimit?: { general: number; login: number };
+  rateLimit?: { general: number; login: number; booking?: number };
   /** Behind a reverse proxy (hosting), to see the real client IP */
   trustProxy?: boolean;
 }
@@ -40,6 +42,8 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(authRoutes(opts.db, limit.login));
     await app.register(storedBudgetRoutes(opts.db));
     await app.register(channelRoutes(opts.db)); // own scope: raw body, verified by signature
+    await app.register(paymentWebhookRoutes(opts.db)); // own scope: raw body, verified by signature
+    await app.register(bookingRoutes(opts.db, limit.booking ?? 30));
   }
   return app;
 }

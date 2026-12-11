@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
+    "worker": "tsx src/worker.ts",
     "admin:create": "tsx scripts/create-admin.ts"
   },
   "keywords": [],
