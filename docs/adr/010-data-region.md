@@ -1,6 +1,6 @@
 # ADR-010 · Veri bölgesi: global ürün, otel başına bölge
 
-*Durum: Kabul edildi (11 Aralık 2026) · Yerine geçtiği: Sistem_Mimarisi.md İ4 "Veri Türkiye'de" · İlgili: ADR-003 (entegrasyon katmanı, KVKK envanteri), ADR-006 (otel ayrımı)*
+*Durum: Veri bölgesi kararı kabul edildi (11 Aralık 2026); sağlayıcı seçimi karar bekliyor (Plan A önerilen, Plan B alternatif) · Yerine geçtiği: Sistem_Mimarisi.md İ4 "Veri Türkiye'de" · İlgili: ADR-003 (entegrasyon katmanı, KVKK envanteri), ADR-006 (otel ayrımı)*
 
 ## Bağlam
 
@@ -17,6 +17,34 @@
    - Seçim ölçütü: tek kişi işletebilir, fiyat sabit, yedekleme sağlayıcıda.
    - Fiyatlar maliyet tablosunda.
 4. **Türkiye bölgesi sonra açılır.** Verisinin Türkiye'de kalmasını şart koşan bir müşteri olursa açılır. Aday: Google Cloud Türkiye bölgesi (Turkcell ile, Ankara; duyuruldu, henüz açık değil) ya da yerli bir sağlayıcı.
+
+## Sağlayıcı: Plan B (alternatif, karar bekliyor)
+
+Supabase (PostgreSQL, Frankfurt) + Railway (API ve worker, Amsterdam) + Cloudflare (DNS, saldırı koruması, ön yüz) + Resend (işlem e-postası). Vercel bilerek yok: ücretsiz planı ticari kullanıma kapalı, Pro kişi başı aylık $20; ön yüz sade bir sayfa, Cloudflare Pages ya da Netlify yeter.
+
+| | Plan A: DigitalOcean | Plan B |
+|---|---|---|
+| Aylık (pilot, test sunucusu hariç) | ≈ $54 | ≈ $45 |
+| Hesap / fatura | 1 | 4 |
+| Yurt dışı alt işleyen (KVKK envanteri) | 1 | 4; Railway ve Resend kayıtları ABD'de |
+| Veriye SQL ile bakmak | Zor | Kolay (Supabase paneli) |
+| Kod değişikliği | Yok | Yok (Supabase yalnızca PostgreSQL olarak) |
+
+Plan B'nin şartları (seçilirse):
+- Supabase yalnızca veritabanı. Supabase Auth kullanılmaz; otomatik Data API kapatılır. Açık kalırsa tablolar anahtarla internete açılır.
+- Uygulama Supabase'e kendi rolüyle bağlanır; otel ayrımı (`gina_app` + RLS) aynen çalışır.
+- Railway, Resend ve Cloudflare KVKK aktarım envanterine yazılır.
+
+**Railway riski (araştırıldı, 11 Aralık 2026):**
+- 21 Ekim 2026'da Railway'in iç sistemlerine yetkisiz erişim oldu. Müşterilerin ortam değişkenleri (gizli anahtarlar) açığa çıkmış olabilir; Railway tüm anahtarların değiştirilmesini önerdi.
+- Çalışan uygulamalar kapanmadı, ama derleme ve yayınlar durdu. Yeni kayıtlar bir süre kapalı kaldı, 2 Kasım'da yalnızca ücretli abonelikle açıldı.
+- 2026'da başka olaylar da var: 30 Mart'ta bir önbellek hatası (bazı müşteriler oturum bilgisinin müşteriler arasında görüldüğünü bildirdi) ve 19 Mayıs'ta Google Cloud hesabı askıya alınmasıyla kesinti.
+- Bölge Amsterdam seçilse de uygulama kayıtları (log) ABD'de tutuluyor.
+- Bizim için anlamı: Şifreleme anahtarımız (`ENCRYPTION_KEY_V1`) ve veritabanı bağlantı bilgisi tam da bu tür ortam değişkenlerinde durur.
+
+**Plan B2:** Supabase + DigitalOcean App Platform + Cloudflare + Resend. Supabase'in SQL paneli avantajını korur, Railway riskini dışarıda bırakır.
+
+**Karar:** Seda ve Cenk verecek. Railway'in son olay raporu (soruşturma sonucu) yayınlanınca yeniden bakılır.
 
 ## Kurallar
 
