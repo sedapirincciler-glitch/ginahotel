@@ -4,12 +4,13 @@ import { tx, type Db } from '../../db.js';
 import { requireHotelPermission, requireSession, sessionUser } from '../guard.js';
 import * as rev from '../../modules/revenue/revenue.js';
 import * as auto from '../../modules/revenue/auto.js';
+import * as shop from '../../modules/revenue/shop.js';
 import { PmsError } from '../../modules/pms/setup.js';
 
 const uuid = { type: 'string', format: 'uuid' } as const;
 const date = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
 const daysS = { type: 'string', pattern: '^([1-9]|[1-9]\\d|1[0-7]\\d|180)$' } as const;
-const STATUS: Record<string, number> = { not_found: 404, conflict: 409, not_pending: 409, price_changed: 409, invalid_request: 422, wrong_direction: 422, out_of_bounds: 422 };
+const STATUS: Record<string, number> = { not_found: 404, conflict: 409, not_pending: 409, price_changed: 409, no_provider: 409, invalid_request: 422, wrong_direction: 422, out_of_bounds: 422 };
 
 export function revenueRoutes(db: Db) {
   return async (app: FastifyInstance) => {
@@ -67,6 +68,19 @@ export function revenueRoutes(db: Db) {
             competitor_id: uuid, competitor: { type: 'string', maxLength: 80 }, day: date, price: { type: ['number', 'null'] }, currency: { type: 'string', enum: ['EUR', 'TRY'] } } } } } } },
     }, (req, reply) => run(req, reply, (c, h, u) => rev.saveCompetitorRates(c, h, req.body.rows, req.body.source ?? 'manual', u)));
 
+    // competitor price scanning (ADR-023)
+    app.get<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/shop', { schema: { tags, security, summary: 'Provider, last scan, schedule', params: hp() } },
+      (req, reply) => run(req, reply, (c, h) => shop.shopStatus(c, h)));
+    app.put<{ Params: { hotelId: string }; Body: { every_hours: number | null } }>('/v1/hotels/:hotelId/revenue/shop', {
+      schema: { tags, security, params: hp(), body: { type: 'object', required: ['every_hours'], additionalProperties: false, properties: { every_hours: { type: ['integer', 'null'], enum: [3, 6, 12, 24, null] } } } },
+    }, (req, reply) => run(req, reply, (c, h, u) => shop.setShopSchedule(c, h, req.body.every_hours, u)));
+    app.post<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/shop', { schema: { tags, security, summary: 'Scan competitor prices now (RV-10, RV-11)', params: hp() } },
+      async (req, reply) => {
+        const r: any = await run(req, reply, (c, h, u) => shop.shopNow(c, h, 'manual', u));
+        if (reply.sent) return r;
+        if (r && r.ok === false) return reply.code(502).send({ error: 'rev_provider_failed', message: 'The provider did not answer; the old prices stay', params: { error: r.error } });
+        return r;
+      });
     // automatic pricing (ADR-022)
     app.get<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/auto', { schema: { tags, security, summary: 'Automatic pricing settings, exclusions, readiness', params: hp() } },
       (req, reply) => run(req, reply, (c, h) => auto.overview(c, h)));

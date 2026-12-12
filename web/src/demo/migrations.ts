@@ -17,4 +17,5 @@ import m15 from '../../../db/migrations/015_website.sql';
 import m16 from '../../../db/migrations/016_finance.sql';
 import m17 from '../../../db/migrations/017_revenue.sql';
 import m18 from '../../../db/migrations/018_auto_apply.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16], ['017', m17], ['018', m18]];
+import m19 from '../../../db/migrations/019_rate_shopping.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16], ['017', m17], ['018', m18], ['019', m19]];

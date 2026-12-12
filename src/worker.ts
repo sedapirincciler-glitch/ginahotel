@@ -12,6 +12,7 @@ import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js'
 import { runTaskJobs } from './modules/tasks/tasks.js';
 import { runAlertRules } from './modules/finance/alerts.js';
 import { runRecommendations } from './modules/revenue/auto.js';
+import { runScheduledShops } from './modules/revenue/shop.js';
 import { sendWeeklyReports } from './modules/finance/weekly.js';
 
 dataRegion(); // R-03
@@ -37,6 +38,8 @@ while (!stopping) {
     const tasks = await runTaskJobs(db); // ADR-015 T-02, T-05
     // ADR-020: alert rules once an hour (UYR-01..05, 08); the weekly P&L email on Monday morning (BUD-07)
     if (Date.now() - lastRules > 3_600_000) { lastRules = Date.now(); await runAlertRules(db); await sendWeeklyReports(db); }
+    // RV-12: competitor price scans that are due (each hotel's own interval); the check itself is cheap
+    await runScheduledShops(db);
     // RV-07: recommendations once a day (first run after 05:00 UTC), before owners look at them
     const recDay = new Date().toISOString().slice(0, 10);
     if (lastRecs !== recDay && new Date().getUTCHours() >= 5) { lastRecs = recDay; await runRecommendations(db); }

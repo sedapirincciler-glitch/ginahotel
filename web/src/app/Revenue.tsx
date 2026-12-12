@@ -43,6 +43,7 @@ function Recommendations() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<string | null>(null);
+  const [run, setRun] = useState<any | null>(null);
   const load = () => {
     api('GET', `/v1/hotels/${hotelId}/revenue/recommendations`).then((x) => { setD(x); setSel(new Set()); }).catch(fail);
     api('GET', `/v1/hotels/${hotelId}/revenue/recommendations?status=decided`).then((x) => setDone(x.recommendations)).catch(() => setDone([]));
@@ -75,7 +76,7 @@ function Recommendations() {
   const refresh = async () => {
     try {
       const r = await api('POST', `/v1/hotels/${hotelId}/revenue/recommendations/refresh`);
-      toast(t('rev.refreshed', { n: r.pending, c: r.created, e: r.expired }) + (r.auto?.applied ? ' · ' + t('auto.appliedN', { n: r.auto.applied }) : '')); changed();
+      setRun({ ...r, at: new Date() }); changed();
     } catch (e) { fail(e); }
   };
   const undo = async (id: string) => { try { await api('POST', `/v1/hotels/${hotelId}/revenue/recommendations/${id}/undo`); toast(t('auto.undoneOk')); changed(); } catch (e) { fail(e); } };
@@ -86,8 +87,18 @@ function Recommendations() {
         <Chip tone="blue">{t('rev.rule')}</Chip>
         <span className="muted">{t('rev.stats', { p: d.stats.pending, a: d.stats.accepted, r: d.stats.rejected })}</span>
         <span className="grow" />
-        <button onClick={refresh}>{t('rev.refresh')}</button>
+        <button className="primary" onClick={refresh}>{t('rev.refresh')}</button>
       </div>
+      {run && (
+        <div className="card run-result" role="status">
+          <b>{t('rev.ran', { t: run.at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })}</b>
+          <span>{t('rev.refreshed', { n: run.pending, c: run.created, e: run.expired })}</span>
+          {run.auto && (run.auto.applied > 0 || Object.keys(run.auto.reasons).length > 0) && (
+            <span>{t('auto.appliedN', { n: run.auto.applied })}{Object.keys(run.auto.reasons).length > 0 && ' · ' + t('auto.waitingWhy', { list: Object.entries(run.auto.reasons).map(([k, n]) => `${t(`auto.why.${k}`)} ${n}`).join(', ') })}</span>
+          )}
+          <button className="icon" aria-label="×" onClick={() => setRun(null)}>×</button>
+        </div>
+      )}
       {recs.length === 0 ? <Empty>{t('rev.none')}</Empty> : (
         <div className="table-scroll">
           <table className="list stack recs">
@@ -212,9 +223,18 @@ function Competitors() {
   const [csv, setCsv] = useState<ParsedCsv | null>(null);
   const [cur, setCur] = useState<'EUR' | 'TRY'>('EUR');
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [st, setSt] = useState<any | null>(null);
+  const [scanning, setScanning] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const days = Array.from({ length: 14 }, (_, i) => addDays(from, i));
   useEffect(() => { api('GET', `/v1/hotels/${hotelId}/competitors?from=${from}&days=14`).then((x) => { setD(x); setEdits({}); }).catch(fail); }, [from, version]);
+  useEffect(() => { api('GET', `/v1/hotels/${hotelId}/revenue/shop`).then(setSt).catch(() => setSt(null)); }, [version]);
+  const scan = async () => {
+    setScanning(true);
+    try { const r = await api('POST', `/v1/hotels/${hotelId}/revenue/shop`); toast(t('shop.done', { n: r.rates, c: r.changed }) + (r.engine_ran ? ' · ' + t('shop.engineRan') : '')); changed(); }
+    catch (e) { fail(e); } finally { setScanning(false); }
+  };
+  const schedule = async (v: string) => { try { setSt(await api('PUT', `/v1/hotels/${hotelId}/revenue/shop`, { every_hours: v ? Number(v) : null })); toast(t('auto.saved')); } catch (e) { fail(e); } };
   if (!d) return <Empty>{t('common.loading')}</Empty>;
   const rate = (cid: string, day: string) => d.rates.find((r: any) => r.competitor_id === cid && r.day === day);
   const add = async () => { try { await api('POST', `/v1/hotels/${hotelId}/competitors`, { name: name.trim() }); setName(''); changed(); } catch (e) { fail(e); } };
@@ -245,6 +265,21 @@ function Competitors() {
   return (
     <>
       <p className="hint">{t('rev.compLead')}</p>
+      {st && (
+        <div className={'card shop-bar ' + (st.connected ? '' : 'off')}>
+          <div>
+            <b>{st.connected ? t('shop.provider', { p: st.provider_name ?? st.provider }) : t('shop.noProvider')}</b>
+            <small className="muted block">{st.last ? t(st.last.error ? 'shop.lastFailed' : 'shop.last', { t: new Date(st.last.started_at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), n: st.last.rates, c: st.last.changed }) : t('shop.never')}</small>
+            <small className="muted block">{t('shop.age', { h: st.max_age_hours })}</small>
+          </div>
+          <label className="field compact"><span>{t('shop.every')}</span>
+            <select value={st.every_hours ?? ''} disabled={!st.connected} onChange={(e) => schedule(e.target.value)}>
+              <option value="">{t('shop.manualOnly')}</option>{[3, 6, 12, 24].map((h) => <option key={h} value={h}>{t('shop.hours', { h })}</option>)}
+            </select>
+          </label>
+          <button className="primary" disabled={!st.connected || scanning || !active.length} onClick={scan}>{t(scanning ? 'shop.scanning' : 'shop.scan')}</button>
+        </div>
+      )}
       <div className="exp-bar">
         <div className="toolbar">
           <button onClick={() => setFrom(addDays(from, -14))} aria-label={t('common.prev')}>‹</button>
@@ -274,8 +309,8 @@ function Competitors() {
                   <td><b>{x.name}</b></td>
                   {days.map((day) => {
                     const k = `${x.id}|${day}`, r = rate(x.id, day);
-                    return <td key={day} className="num"><input inputMode="decimal" aria-label={`${x.name} ${day}`} value={edits[k] ?? (r ? String(r.price) : '')} placeholder="–"
-                      title={r ? `${r.currency} · ${r.source === 'csv' ? 'CSV' : t('rev.manual')}` : ''} onChange={(e) => setEdits({ ...edits, [k]: e.target.value })} /></td>;
+                    return <td key={day} className={'num' + (r?.old && edits[k] === undefined ? ' old' : '')}><input inputMode="decimal" aria-label={`${x.name} ${day}`} value={edits[k] ?? (r ? String(r.price) : '')} placeholder="–"
+                      title={r ? `${r.currency} · ${r.source === 'csv' ? 'CSV' : r.source === 'provider' ? t('shop.src') : t('rev.manual')} · ${new Date(r.entered_at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${r.old ? ' · ' + t('shop.old') : ''}` : ''} onChange={(e) => setEdits({ ...edits, [k]: e.target.value })} /></td>;
                   })}
                 </tr>
               ))}

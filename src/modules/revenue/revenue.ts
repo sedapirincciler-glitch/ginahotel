@@ -24,6 +24,7 @@
  *  RV-07 Re-running replaces a pending recommendation whose direction changed, keeps one that still holds, and
  *        expires the ones whose signals are gone or whose day has passed. Decided ones are never touched.
  *        RV-07b A plan and day decided in the last 3 days gets no new recommendation.
+ *  RV-09 Competitor prices older than 72 hours are not used (shop.ts).
  *  RV-08 Without last year's data RB-02 and RB-05 do not run (UYR-K5); the screen says so.
  */
 import { Decimal } from 'decimal.js';
@@ -32,7 +33,7 @@ import { setRates } from '../pms/setup.js';
 import type { RateRecommendation, RateRecommender, RecommendationContext } from './recommender.js';
 
 export class RevenueError extends Error {
-  constructor(public code: 'not_found' | 'invalid_request' | 'wrong_direction' | 'out_of_bounds' | 'not_pending' | 'conflict' | 'price_changed', message: string, public params: Record<string, unknown> = {}) { super(message); }
+  constructor(public code: 'not_found' | 'invalid_request' | 'wrong_direction' | 'out_of_bounds' | 'not_pending' | 'conflict' | 'price_changed' | 'no_provider' | 'provider_failed', message: string, public params: Record<string, unknown> = {}) { super(message); }
 }
 
 export const RULES = { horizon: 60, full: 0.85, fullLead: 2, aheadPct: 0.15, aheadMin: 2, aheadLead: 60, pickupPct: 0.3, pickupMin: 2, pickupOcc: 0.5,
@@ -77,7 +78,8 @@ export async function typeDays(c: Tx, hotelId: string, from: string, days: numbe
     from rate_plan rp left join daily_rate dr on dr.rate_plan_id = rp.id and dr.day >= $2 and dr.day < $3
     where rp.hotel_id = $1 and rp.active order by rp.code`, [hotelId, from, to])).rows;
   const comp = (await c.query(`select cr.day::text as day, cr.price::float8 price, cr.currency from competitor_rate cr join competitor k on k.id = cr.competitor_id and k.active
-    where cr.hotel_id = $1 and cr.day >= $2 and cr.day < $3`, [hotelId, from, to])).rows;
+    where cr.hotel_id = $1 and cr.day >= $2 and cr.day < $3
+      and cr.entered_at > now() - interval '72 hours'`, [hotelId, from, to])).rows;   // RV-09: older prices are not used
 
   const key = (t: string, d: string) => `${t}|${d}`;
   const nowBy = new Map(now.map((r) => [key(r.room_type_id, r.day), r.sold as number]));
@@ -268,7 +270,8 @@ export async function pace(c: Tx, hotelId: string, from: string, days: number, r
 // ---------------------------------------------------------------- competitors (manual / CSV; ADR-004 P10)
 export async function competitors(c: Tx, hotelId: string, from: string, days: number) {
   const list = (await c.query(`select id, name, note, active from competitor where hotel_id = $1 order by active desc, name`, [hotelId])).rows;
-  const rates = (await c.query(`select competitor_id, day::text as day, price::float8 price, currency, source from competitor_rate where hotel_id = $1 and day >= $2 and day < $3 order by day`,
+  const rates = (await c.query(`select competitor_id, day::text as day, price::float8 price, currency, source, entered_at,
+      entered_at < now() - interval '72 hours' as old from competitor_rate where hotel_id = $1 and day >= $2 and day < $3 order by day`,
     [hotelId, from, addDays(from, days)])).rows;
   return { competitors: list, rates };
 }

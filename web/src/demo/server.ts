@@ -36,6 +36,7 @@ import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
 import * as auto from '../../../src/modules/revenue/auto.js';
+import * as shop from '../../../src/modules/revenue/shop.js';
 import type { FakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
@@ -120,6 +121,13 @@ const routes: [string, string, Handler][] = [
   ['PATCH', '/v1/hotels/:hotelId/competitors/:id', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.saveCompetitor(c, h, { ...b, id: p.id }))],
   ['DELETE', '/v1/hotels/:hotelId/competitors/:id', (ctx, p) => inHotel(ctx, p, async (c, h) => { await rev.deleteCompetitor(c, h, p.id); return {}; })],
   ['PUT', '/v1/hotels/:hotelId/competitor-rates', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.saveCompetitorRates(c, h, b.rows ?? [], b.source ?? 'manual', ctx.user.id))],
+  ['GET', '/v1/hotels/:hotelId/revenue/shop', (ctx, p) => inHotel(ctx, p, (c, h) => shop.shopStatus(c, h))],
+  ['PUT', '/v1/hotels/:hotelId/revenue/shop', (ctx, p, b) => inHotel(ctx, p, (c, h) => shop.setShopSchedule(c, h, b.every_hours ?? null, ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/revenue/shop', (ctx, p) => inHotel(ctx, p, async (c, h) => {
+    const r: any = await shop.shopNow(c, h, 'manual', ctx.user.id);
+    if (r.ok === false) throw new rev.RevenueError('provider_failed', 'The provider did not answer; the old prices stay', { error: r.error });
+    return r;
+  })],
   ['GET', '/v1/hotels/:hotelId/revenue/auto', (ctx, p) => inHotel(ctx, p, (c, h) => auto.overview(c, h))],
   ['PUT', '/v1/hotels/:hotelId/revenue/auto', (ctx, p, b) => inHotel(ctx, p, (c, h) => auto.saveSettings(c, h, b, ctx.user.id))],
   ['POST', '/v1/hotels/:hotelId/revenue/exclusions', (ctx, p, b) => inHotel(ctx, p, (c, h) => auto.addExclusion(c, h, b, ctx.user.id))],
@@ -345,7 +353,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
-        if (e instanceof rev.RevenueError) return { status: ({ not_found: 404, conflict: 409, not_pending: 409, price_changed: 409 } as Record<string, number>)[e.code] ?? 422, body: { error: `rev_${e.code}`, message: e.message, params: e.params } };
+        if (e instanceof rev.RevenueError) return { status: ({ not_found: 404, conflict: 409, not_pending: 409, price_changed: 409, no_provider: 409, provider_failed: 502 } as Record<string, number>)[e.code] ?? 422, body: { error: `rev_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof fin.FinanceError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'invalid_request' ? 'invalid_actuals' : e.code, message: e.message, params: e.params } };
         if (e instanceof ws.WebsiteError) return { status: e.code === 'conflict' ? 409 : e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'conflict' ? 'slug_taken' : e.code, message: e.message, params: e.params } };
         if (e instanceof ob.OnboardingError) return { status: e.code === 'conflict' ? 409 : 422, body: { error: e.code, message: e.message, params: e.params } };

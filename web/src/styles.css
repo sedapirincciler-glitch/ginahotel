@@ -451,3 +451,7 @@ select.auto{width:auto}
 .warn-box{border:1.5px solid color-mix(in srgb,var(--amber) 55%,var(--line));border-radius:10px;padding:10px 14px;margin:0 0 14px}
 .inline-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.inline-form input,.inline-form select{width:auto;flex:1 1 140px}
 ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}ul.plain li{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.run-result{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 12px;border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}.run-result .icon{margin-left:auto}
+.shop-bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin:0 0 12px}.shop-bar.off{border-style:dashed}
+.field.compact{margin:0}.field.compact select{width:auto}
+.comp-grid td.old input{color:var(--mute);border-style:dashed}

@@ -22,6 +22,7 @@ import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
+import { fakeRateShopper } from '../../../src/integration/adapters/fake-rate-shopper.js';
 import { runDueJobs } from '../../../src/integration/jobs.js';
 import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { registerEmailJobs, setEmailOn } from '../../../src/modules/notify/email.js';
@@ -46,6 +47,7 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   setEmailOn(mailCfg, { TEAM_EMAIL: 'ekip@ginahotel.com' } as any);
   registerEmailJobs(fakeEmailProvider(ci.email), mailCfg);
   const reg = (domain: string, name: string, make: () => unknown) => { try { register({ domain, provider: 'fake', name, credentialFields: [], hasSandbox: true, dataLocation: 'abroad' } as any, make); } catch { /* already registered */ } };
+  reg('competitor_rates', 'Örnek fiyat sağlayıcısı (demo)', () => fakeRateShopper());
   reg('identity_verification', 'Kimlik doğrulama (Sumsub gibi)', () => fakeIdentity(ci.identity));
   reg('lock', 'Kilit (Seam gibi)', () => fakeLock(ci.lock));
   reg('kbs', 'KBS (Bulut KBS gibi)', () => fakeKbs(ci.kbs));
@@ -303,6 +305,8 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   });
   // revenue (ADR-021): two competitors with prices for 30 days, a floor and ceiling, today's recommendations, one decided
   await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'revenue') on conflict do nothing`, [hotelId]);
+  // a stand-in competitor price provider is connected in the demo, so "scan now" works (K-49: the real one is to be chosen)
+  await db.query(`insert into integration_connection (hotel_id, domain, provider, name, sandbox) values ($1, 'competitor_rates', 'fake', 'Örnek fiyat sağlayıcısı (demo)', true)`, [hotelId]);
   await tx(db, [hotelId], async (c) => {
     const comp = [['Zeytinli Konak', 1.12], ['Rüzgâr Butik Otel', 0.97]] as const;
     const rows = comp.flatMap(([name, f], k) => Array.from({ length: 30 }, (_, i) => {
