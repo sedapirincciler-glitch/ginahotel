@@ -7,13 +7,16 @@
  *   POST /v1/auth/mfa/setup        {setup_token}           → {secret, otpauth_url}   (client renders the QR code)
  *   POST /v1/auth/mfa/activate     {setup_token, code}     → {token, expires_at, recovery_codes}  (shown once)
  *   POST /v1/auth/accept-invite    {invite_token, password}→ mfa_setup_required {setup_token}
+ *   POST /v1/auth/signup           {name, email, password, hotel_name, room_count, reporting_currency, locale, accept_terms}
+ *                                                          → code_sent {signup_token}   (ADR-026: the 6-digit code goes by email)
+ *   POST /v1/auth/signup/verify    {signup_token, code}    → mfa_setup_required {setup_token}  (user + hotel + owner created)
  * Then send `Authorization: Bearer <token>` on every call.
  */
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../../db.js';
 import {
   DURATION, acceptInvitation, addMember, addMembership, changePassword, completeMfaSetup, hotelsByIds, listMembers, login, logout, ownerCount,
-  removeMember, resetMfa, startMfaSetup, verifyMfa, setLocale, LOCALES, type Locale,
+  removeMember, resetMfa, startMfaSetup, verifyMfa, setLocale, LOCALES, type Locale, startSignup, verifySignup, SIGNUP,
 } from '../../modules/auth/repository.js';
 import { canAssignRole, permissionTable, type Role } from '../../modules/auth/permissions.js';
 import { createHotel } from '../../modules/budget/repository.js';
@@ -69,6 +72,36 @@ export function authRoutes(db: Db, loginLimit: number, email: EmailConfig | null
       schema: { tags, summary: 'Set a password from an invitation, then set up 2FA', body: { type: 'object', required: ['invite_token', 'password'], properties: { invite_token: str, password: str } } },
     }, async (req) => {
       const r = await acceptInvitation(db, req.body.invite_token, req.body.password, req.ip);
+      return { status: 'mfa_setup_required', setup_token: r.token, expires_at: r.expiresAt };
+    });
+
+    // ── Self sign-up (ADR-026) ──────────────────────────────────────────
+    app.post<{ Body: { name: string; email: string; password: string; hotel_name: string; room_count: number; reporting_currency: 'EUR' | 'TRY'; locale?: Locale; accept_terms: boolean } }>('/v1/auth/signup', {
+      config: limited,
+      schema: { tags, summary: 'Start a sign-up: a 6-digit code goes to the email address. Nothing is created until the code is entered', body: {
+        type: 'object', additionalProperties: false, required: ['name', 'email', 'password', 'hotel_name', 'room_count', 'reporting_currency', 'accept_terms'],
+        properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, email: { type: 'string', maxLength: 254 }, password: { type: 'string', maxLength: 200 },
+          hotel_name: { type: 'string', minLength: 1, maxLength: 120 }, room_count: { type: 'integer', minimum: 1, maximum: 500 },
+          reporting_currency: { type: 'string', enum: ['EUR', 'TRY'] }, locale: { enum: [...LOCALES] }, accept_terms: { const: true } } } },
+    }, async (req) => {
+      // S-07: without an email provider a live deployment cannot prove the address, so sign-up is closed there
+      if (!email && process.env.NODE_ENV === 'production') throw new ApiError(503, 'signup_unavailable', 'Sign-up is not open yet');
+      const b = req.body;
+      const s = await startSignup(db, { name: b.name, email: b.email, password: b.password, hotelName: b.hotel_name, roomCount: b.room_count, currency: b.reporting_currency, locale: b.locale ?? 'tr' }, req.ip);
+      if (email) {
+        await queueEmail(db, { template: 'signup_code', locale: b.locale ?? 'tr', to: { email: s.email, name: s.name },
+          params: { name: s.name, hotel: b.hotel_name, minutes: String(SIGNUP.codeMinutes) }, secretParams: { code: s.code }, idempotencyKey: `signup:${s.id}` });
+      }
+      // Without email (development, demo) the code comes back so the flow can be tried; never in production (S-07)
+      return { status: 'code_sent', signup_token: s.token, email: s.email, expires_at: s.expiresAt, ...(email ? {} : { dev_code: s.code }) };
+    });
+
+    app.post<{ Body: { signup_token: string; code: string } }>('/v1/auth/signup/verify', {
+      config: limited,
+      schema: { tags, summary: 'Enter the email code: the user, the hotel (with its trial) and the owner membership are created; then 2FA setup', body: {
+        type: 'object', additionalProperties: false, required: ['signup_token', 'code'], properties: { signup_token: str, code: str } } },
+    }, async (req) => {
+      const r = await verifySignup(db, req.body.signup_token, req.body.code, req.ip);
       return { status: 'mfa_setup_required', setup_token: r.token, expires_at: r.expiresAt };
     });
 

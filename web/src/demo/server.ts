@@ -5,6 +5,7 @@
  * Requests run one at a time (PGlite has one connection).
  */
 import { tx, type Db } from '../../../src/db.js';
+import * as auth from '../../../src/modules/auth/repository.js';
 import * as setup from '../../../src/modules/pms/setup.js';
 import * as ops from '../../../src/modules/pms/operations.js';
 import { closeAlert, listAlerts } from '../../../src/modules/pms/alerts.js';
@@ -81,6 +82,25 @@ const inHotel = <T>(ctx: DemoContext, p: Record<string, string>, fn: (c: any, h:
 };
 
 const routes: [string, string, Handler][] = [
+  // self sign-up (ADR-026): the real auth functions; no email in the demo, so the code comes back (S-07)
+  ['POST', '/v1/auth/signup', async (_ctx, _p, b) => {
+    if (b.accept_terms !== true) throw new auth.AuthError('invalid_request', 'Terms must be accepted');
+    const s = await auth.startSignup(_ctx.db, { name: b.name, email: b.email, password: b.password, hotelName: b.hotel_name, roomCount: b.room_count, currency: b.reporting_currency, locale: b.locale ?? 'tr' });
+    return { status: 'code_sent', signup_token: s.token, email: s.email, expires_at: s.expiresAt, dev_code: s.code };
+  }],
+  ['POST', '/v1/auth/signup/verify', async (ctx, _p, b) => { const r = await auth.verifySignup(ctx.db, b.signup_token, b.code); return { status: 'mfa_setup_required', setup_token: r.token, expires_at: r.expiresAt }; }],
+  ['POST', '/v1/auth/mfa/setup', async (ctx, _p, b) => { const s = await auth.startMfaSetup(ctx.db, b.setup_token); return { secret: s.secret, otpauth_url: s.url }; }],
+  ['POST', '/v1/auth/mfa/activate', async (ctx, _p, b) => { const s = await auth.completeMfaSetup(ctx.db, b.setup_token, b.code); return { status: 'ok', token: s.token, expires_at: s.expiresAt, recovery_codes: s.recoveryCodes }; }],
+  // the demo then switches to the new user's hotel (a real app sends the token on every call instead)
+  ['POST', '/demo/session', async (ctx, _p, b) => {
+    const u = await auth.resolveSession(ctx.db, b.token);
+    if (!u || !u.memberships.size) throw new auth.AuthError('invalid_token', 'No session');
+    ctx.user = { id: u.id, name: u.name, email: u.email };
+    ctx.hotelId = [...u.memberships.keys()][0];
+    return { hotel_id: ctx.hotelId, hotel_name: (await ctx.db.query('select name from hotel where id = $1', [ctx.hotelId])).rows[0].name };
+  }],
+
+
   ['GET', '/v1/me', async (ctx) => ({ id: ctx.user.id, email: ctx.user.email, name: ctx.user.name, is_platform_admin: false, locale: ctx.locale,
     memberships: [{ hotel_id: ctx.hotelId, hotel_name: (await ctx.db.query('select name from hotel where id = $1', [ctx.hotelId])).rows[0].name, role: 'owner' }] })],
   ['PATCH', '/v1/me', async (ctx, _p, b) => { ctx.locale = b.locale; return { locale: b.locale }; }],
@@ -369,6 +389,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
         if (method !== 'GET') await runDueJobs(ctx.db); // the demo's worker: queued emails, KBS reports, refunds go out at once
         return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link|tasks|requests|consulting-requests)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
+        if (e instanceof auth.AuthError) return { status: ({ invalid_credentials: 401, invalid_code: 401, invalid_token: 401, weak_password: 422, conflict: 409, not_found: 404, too_many_attempts: 429, invalid_request: 422 } as const)[e.code], body: { error: e.code, message: e.message, params: {} } };
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
         if (e instanceof rv.ReviewError) return { status: ({ not_found: 404, invalid_request: 422, no_provider: 409, duplicate: 409 } as Record<string, number>)[e.code], body: { error: `rv_${e.code}`, message: e.message, params: e.params } };

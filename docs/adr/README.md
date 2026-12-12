@@ -26,6 +26,7 @@
 | 023 | Competitor price scanning through a licensed provider |
 | 024 | Guest chat |
 | 025 | Review analysis and reply drafts |
+| 026 | Self sign-up (email code, 2FA, wizard) |
 
 ADR-001 was the stack choice made before this folder existed (TypeScript modular monolith, PostgreSQL); see `README.md`.
 Open business decisions are kept in the project document `claude/Kararlar.md`.

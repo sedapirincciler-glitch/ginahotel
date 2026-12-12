@@ -18,6 +18,7 @@ const EXCEPTIONS: Record<string, string> = {
   user_session: 'auth module, no hotel data',
   recovery_code: 'auth module, no hotel data',
   invitation: 'auth module, no hotel data',
+  signup_request: 'auth module: a sign-up waiting for its email code; the hotel does not exist yet',
   schema_migrations: 'migration log',
 };
 /** Tables whose hotel_id may be null: only the system sees null rows (T-3) */

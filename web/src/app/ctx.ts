@@ -19,7 +19,7 @@ export interface AppCtx {
   /** Bumped after every change, so screens reload */
   version: number;
   changed: () => void;
-  demo?: { channelConnectionId: string; reset: () => void };
+  demo?: { channelConnectionId: string; reset: () => void; trySignup?: () => void };
 }
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);

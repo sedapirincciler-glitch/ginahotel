@@ -59,6 +59,23 @@ export const TEMPLATES: Record<string, Record<Locale, Template>> = {
   },
 };
 
+TEMPLATES.signup_code = {
+  tr: (p) => ({
+    subject: `GinaHotel doğrulama kodunuz: ${p.code}`,
+    text: `Merhaba ${p.name},\n\n${p.hotel} için GinaHotel hesabınızı açmak üzeresiniz. Doğrulama kodunuz:\n\n${p.code}\n\nKod ${p.minutes} dakika geçerli. Bu kaydı siz başlatmadıysanız e-postayı yok sayabilirsiniz; hesap açılmaz.`,
+    html: page([`Merhaba ${p.name},`, `${p.hotel} için GinaHotel hesabınızı açmak üzeresiniz. Doğrulama kodunuz:`]) +
+      `<p style="font:700 32px/1.2 ui-monospace,Menlo,monospace;letter-spacing:6px;margin:8px 0 16px">${esc(p.code)}</p>` +
+      page([`Kod ${p.minutes} dakika geçerli. Bu kaydı siz başlatmadıysanız e-postayı yok sayabilirsiniz; hesap açılmaz.`]),
+  }),
+  en: (p) => ({
+    subject: `Your GinaHotel verification code: ${p.code}`,
+    text: `Hello ${p.name},\n\nYou are about to open a GinaHotel account for ${p.hotel}. Your verification code:\n\n${p.code}\n\nThe code is valid for ${p.minutes} minutes. If you did not start this sign-up, ignore this email; no account is opened.`,
+    html: page([`Hello ${p.name},`, `You are about to open a GinaHotel account for ${p.hotel}. Your verification code:`]) +
+      `<p style="font:700 32px/1.2 ui-monospace,Menlo,monospace;letter-spacing:6px;margin:8px 0 16px">${esc(p.code)}</p>` +
+      page([`The code is valid for ${p.minutes} minutes. If you did not start this sign-up, ignore this email; no account is opened.`]),
+  }),
+};
+
 const money = (v: string, cur: string, l: Locale) => new Intl.NumberFormat(l === 'tr' ? 'tr-TR' : 'en-GB', { style: 'currency', currency: cur }).format(Number(v));
 const day = (d: string, l: Locale) => new Date(d + 'T00:00:00Z').toLocaleDateString(l === 'tr' ? 'tr-TR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 

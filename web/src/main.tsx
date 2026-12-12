@@ -48,6 +48,8 @@ function Root() {
   const [hotelId, setHotelId] = useState<string | null>(() => { try { return localStorage.getItem('gina.hotel'); } catch { return null; } });
   const [notice, setNotice] = useState<string | undefined>();
   const invite = /^#invite=([\w-]+)$/.exec(location.hash)?.[1];
+  // ADR-026: the website's "try it" button links here (app.ginahotel.com/#signup)
+  const signup = location.hash === '#signup';
 
   const signOut = useCallback((why?: string) => { memoryToken = null; store.set(null); setToken(null); setMe(null); setNotice(why); }, []);
   const [api] = useState(() => makeApiWith401(httpTransport('', () => memoryToken), () => signOut(translate(locale, 'auth.sessionEnded'))));
@@ -66,8 +68,8 @@ function Root() {
   useEffect(() => { if (hotelId) try { localStorage.setItem('gina.hotel', hotelId); } catch { /* storage off */ } }, [hotelId]);
 
   if (!token || (invite && !me)) {
-    return <AuthScreen api={api} locale={locale} setLocale={setLocale} inviteToken={token ? undefined : invite} notice={notice}
-      onSignedIn={(tk) => { memoryToken = tk; store.set(tk); setNotice(undefined); setToken(tk); }} />;
+    return <AuthScreen api={api} locale={locale} setLocale={setLocale} inviteToken={token ? undefined : invite} notice={notice} startSignup={signup}
+      onSignedIn={(tk) => { memoryToken = tk; store.set(tk); setNotice(undefined); if (signup) history.replaceState(null, '', location.pathname); setToken(tk); }} />;
   }
   if (!me) return <div className="auth"><p>{translate(locale, 'common.loading')}</p></div>;
   const t = (k: string) => translate(locale, k);

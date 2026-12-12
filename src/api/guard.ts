@@ -47,7 +47,7 @@ export function requirePlatformAdmin(req: FastifyRequest) {
 }
 
 const AUTH_STATUS: Record<AuthError['code'], number> = {
-  invalid_credentials: 401, invalid_code: 401, invalid_token: 401, weak_password: 422, conflict: 409, not_found: 404,
+  invalid_credentials: 401, invalid_code: 401, invalid_token: 401, weak_password: 422, conflict: 409, not_found: 404, too_many_attempts: 429, invalid_request: 422,
 };
 
 const BOOKING_STATUS: Record<BookingError['code'], number> = {

@@ -20,4 +20,5 @@ import m18 from '../../../db/migrations/018_auto_apply.sql';
 import m19 from '../../../db/migrations/019_rate_shopping.sql';
 import m20 from '../../../db/migrations/020_guest_chat.sql';
 import m21 from '../../../db/migrations/021_reviews.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16], ['017', m17], ['018', m18], ['019', m19], ['020', m20], ['021', m21]];
+import m22 from '../../../db/migrations/022_signup.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16], ['017', m17], ['018', m18], ['019', m19], ['020', m20], ['021', m21], ['022', m22]];

@@ -101,7 +101,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
             <div className="lang" role="group" aria-label="Language">
               {(['tr', 'en'] as Locale[]).map((l) => <button key={l} className={locale === l ? 'on' : ''} aria-pressed={locale === l} onClick={() => ctx.setLocale(l)}>{l.toUpperCase()}</button>)}
             </div>
-            {props.demo && <><p className="demo-note">{t('app.demoNote')}</p><button className="link light" onClick={props.demo.reset}>{t('app.reset')}</button></>}
+            {props.demo && <><p className="demo-note">{t('app.demoNote')}</p><button className="link light" onClick={props.demo.reset}>{t('app.reset')}</button>{props.demo.trySignup && <button className="link light" onClick={props.demo.trySignup}>{t('su.demoTry')}</button>}</>}
             {props.session && (
               <div className="session">
                 <span>{props.session.userName}</span>

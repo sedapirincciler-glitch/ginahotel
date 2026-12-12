@@ -9,6 +9,7 @@
  *  A-04 The same TOTP code cannot be used twice; a recovery code is single-use.
  *  A-05 Tokens are stored only as hashes. Full session 12 hours, the 2FA step in between 10 minutes, invitation 72 hours.
  *  A-06 A password change or a 2FA reset ends all of the user's sessions.
+ *  S-01..S-06 Self sign-up (ADR-026): see startSignup / verifySignup at the end of this file.
  */
 import type { Db } from '../../db.js';
 import { decrypt, encrypt } from '../../integration/encryption.js';
@@ -16,9 +17,11 @@ import {
   PASSWORD_MIN_LENGTH, hashPassword, newTotpSecret, normalizeRecoveryCode, otpauthUrl, randomToken, recoveryCodes, sha256, verifyPassword, verifyTotp,
 } from './crypto.js';
 import type { Role } from './permissions.js';
+import { randomInt, timingSafeEqual } from 'node:crypto';
+import { dataRegion } from '../../config.js';
 
 export class AuthError extends Error {
-  constructor(public code: 'invalid_credentials' | 'invalid_code' | 'invalid_token' | 'weak_password' | 'conflict' | 'not_found', message: string) { super(message); }
+  constructor(public code: 'invalid_credentials' | 'invalid_code' | 'invalid_token' | 'weak_password' | 'conflict' | 'not_found' | 'too_many_attempts' | 'invalid_request', message: string) { super(message); }
 }
 
 export const DURATION = { fullHours: 12, stepMinutes: 10, invitationHours: 72, lockMinutes: 15, maxAttempts: 5 };
@@ -243,4 +246,62 @@ export async function hotelsByIds(db: Db, hotelIds: string[]) {
 
 export async function addMembership(db: Db, userId: string, hotelId: string, role: Role, addedBy: string) {
   await db.query('insert into membership (user_id, hotel_id, role, added_by) values ($1,$2,$3,$4)', [userId, hotelId, role, addedBy]);
+}
+
+// ── Self sign-up (ADR-026) ─────────────────────────────────────────────
+/** S-01..S-08. Trial length is a business decision (K-51); the code and limits are security rules. */
+export const SIGNUP = { codeMinutes: 30, maxCodeAttempts: 5, maxPerEmailPerHour: 5, trialDays: 30 };
+
+export interface SignupInput { name: string; email: string; password: string; hotelName: string; roomCount: number; currency: 'EUR' | 'TRY'; locale: Locale }
+
+/** S-01: nothing is created yet; a 6-digit code goes to the email address. Returns the browser's token and the code (the caller emails it). */
+export async function startSignup(db: Db, x: SignupInput, ip?: string) {
+  checkPassword(x.password);
+  const email = (x.email ?? '').trim();
+  const name = (x.name ?? '').trim(), hotelName = (x.hotelName ?? '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new AuthError('invalid_request', 'Enter a valid email address');
+  if (!name || name.length > 120 || !hotelName || hotelName.length > 120) throw new AuthError('invalid_request', 'Name and hotel name are required');
+  if (!Number.isInteger(x.roomCount) || x.roomCount < 1 || x.roomCount > 500) throw new AuthError('invalid_request', 'Room count must be between 1 and 500');
+  // S-02: a flood of sign-ups for one address is refused (the route is also limited per IP)
+  const recent = (await db.query(`select count(*)::int n from signup_request where lower(email) = lower($1) and created_at > now() - interval '1 hour'`, [email])).rows[0].n;
+  if (recent >= SIGNUP.maxPerEmailPerHour) throw new AuthError('too_many_attempts', 'Too many sign-ups for this address; try again in an hour');
+  const token = randomToken('ghs');
+  const code = String(randomInt(100000, 1000000));
+  const r = await db.query(
+    `insert into signup_request (token_hash, code_hash, email, name, password_hash, hotel_name, room_count, reporting_currency, locale, expires_at, ip)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9, now() + $10::interval, $11) returning id, expires_at`,
+    [sha256(token), sha256(`${token}:${code}`), email, name, await hashPassword(x.password), hotelName, x.roomCount, x.currency, x.locale, `${SIGNUP.codeMinutes} minutes`, ip ?? null]);
+  return { id: r.rows[0].id as string, token, code, email, name, expiresAt: r.rows[0].expires_at as Date };
+}
+
+/**
+ * S-03..S-06: the right code creates the user, the hotel (with its trial end) and the owner membership in one statement,
+ * then opens the 2FA setup step: every account has 2FA from the start (ADR-006).
+ */
+export async function verifySignup(db: Db, token: string, code: string, ip?: string) {
+  const r = await db.query(`select * from signup_request where token_hash = $1 and consumed_at is null and expires_at > now()`, [sha256(token ?? '')]);
+  const s = r.rows[0];
+  if (!s) throw new AuthError('invalid_token', 'The sign-up has expired or was already used; start again');
+  if (s.attempts >= SIGNUP.maxCodeAttempts) throw new AuthError('too_many_attempts', 'Too many wrong codes; start the sign-up again');
+  const given = String(code ?? '').replace(/\D/g, '');
+  const ok = given.length === 6 && timingSafeEqual(Buffer.from(sha256(`${token}:${given}`)), Buffer.from(s.code_hash));
+  if (!ok) { await db.query('update signup_request set attempts = attempts + 1 where id = $1', [s.id]); throw new AuthError('invalid_code', 'The code is wrong'); }
+  let row: { user_id: string; hotel_id: string };
+  try {
+    row = (await db.query(
+      `with u as (insert into app_user (email, name, password_hash, locale) values ($1,$2,$3,$4) returning id),
+            h as (insert into hotel (name, room_count, reporting_currency, data_region, trial_ends_at) values ($5,$6,$7,$8, now() + $9::interval) returning id),
+            m as (insert into membership (user_id, hotel_id, role, added_by) select u.id, h.id, 'owner', u.id from u, h returning user_id, hotel_id)
+       select user_id, hotel_id from m`,
+      [s.email, s.name, s.password_hash, s.locale, s.hotel_name, s.room_count, s.reporting_currency, dataRegion(), `${SIGNUP.trialDays} days`])).rows[0];
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') {
+      await db.query('update signup_request set consumed_at = now() where id = $1', [s.id]);
+      throw new AuthError('conflict', 'An account with this email already exists; log in instead');
+    }
+    throw e;
+  }
+  await db.query('update signup_request set consumed_at = now() where id = $1', [s.id]);
+  const step = await openSession(db, row.user_id, 'mfa_setup', ip);
+  return { ...step, userId: row.user_id, hotelId: row.hotel_id };
 }
