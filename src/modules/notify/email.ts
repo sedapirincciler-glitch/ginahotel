@@ -8,6 +8,9 @@
  *  E-02 Secrets in a message (the invitation link) are stored encrypted in the job, never in plain text.
  *  E-03 Texts come from templates in both languages (ADR-007); the language is the recipient's, else the sender's.
  *  E-04 The same message is never sent twice (job idempotency key).
+ *  E-05 Messages to guests and to the GinaHotel team are queued only when email is on (a queued message with no
+ *       provider would fail and raise an alert for nothing).
+ *  E-06 A guest's language: Turkish for a +90 phone number or a .tr address, else English (until guests choose).
  */
 import type { Db, Tx } from '../../db.js';
 import { decrypt, encrypt } from '../../integration/encryption.js';
@@ -55,6 +58,56 @@ export const TEMPLATES: Record<string, Record<Locale, Template>> = {
     }),
   },
 };
+
+const money = (v: string, cur: string, l: Locale) => new Intl.NumberFormat(l === 'tr' ? 'tr-TR' : 'en-GB', { style: 'currency', currency: cur }).format(Number(v));
+const day = (d: string, l: Locale) => new Date(d + 'T00:00:00Z').toLocaleDateString(l === 'tr' ? 'tr-TR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+TEMPLATES.booking_confirmation = {
+  tr: (p) => {
+    const lines = [`Merhaba ${p.name},`, `${p.hotel} rezervasyonunuz onaylandı.`, `Giriş: ${day(p.check_in, 'tr')}, ${p.check_in_from} itibarıyla`, `Çıkış: ${day(p.check_out, 'tr')}, ${p.check_out_until}’a kadar`,
+      `Oda: ${p.room_type} · ${p.guests} kişi`, `Toplam: ${money(p.total, p.currency, 'tr')}${p.paid !== '0' ? ` · Ödenen: ${money(p.paid, p.currency, 'tr')}` : ' · Ödeme otelde'}`,
+      ...(p.self_checkin === '1' ? ['Otelimizde resepsiyon yok: girişten önce check-in bağlantısı göndereceğiz; kimliğinizi doğrulayınca kapı kodunuz telefonunuza gelecek.'] : []),
+      ...(p.address ? [`Adres: ${p.address}`] : []), `Rezervasyon numarası: ${p.ref}`];
+    return { subject: `${p.hotel} · rezervasyonunuz onaylandı (${p.ref})`, text: lines.join('\n'), html: page(lines) };
+  },
+  en: (p) => {
+    const lines = [`Hello ${p.name},`, `Your booking at ${p.hotel} is confirmed.`, `Arrival: ${day(p.check_in, 'en')}, from ${p.check_in_from}`, `Departure: ${day(p.check_out, 'en')}, by ${p.check_out_until}`,
+      `Room: ${p.room_type} · ${p.guests} guests`, `Total: ${money(p.total, p.currency, 'en')}${p.paid !== '0' ? ` · Paid: ${money(p.paid, p.currency, 'en')}` : ' · Pay at the hotel'}`,
+      ...(p.self_checkin === '1' ? ['There is no reception at our hotel: we will send you a check-in link before arrival; once your ID is verified, your door code arrives on your phone.'] : []),
+      ...(p.address ? [`Address: ${p.address}`] : []), `Booking reference: ${p.ref}`];
+    return { subject: `${p.hotel} · your booking is confirmed (${p.ref})`, text: lines.join('\n'), html: page(lines) };
+  },
+};
+TEMPLATES.checkin_link = {
+  tr: (p) => ({ subject: `${p.hotel} · girişinizi önceden tamamlayın`,
+    text: `Merhaba ${p.name},\n\n${p.hotel} için girişinizi önceden tamamlayın: kimliğinizi doğrulayın, giriş günü kapı kodunuz telefonunuza gelsin.\n${p.link}`,
+    html: page([`Merhaba ${p.name},`, `${p.hotel} için girişinizi önceden tamamlayın: kimliğinizi doğrulayın, giriş günü kapı kodunuz telefonunuza gelsin.`], { href: p.link, label: 'Check-in yap' }) }),
+  en: (p) => ({ subject: `${p.hotel} · complete your check-in in advance`,
+    text: `Hello ${p.name},\n\nComplete your check-in for ${p.hotel} in advance: verify your ID and your door code arrives on your phone on the arrival day.\n${p.link}`,
+    html: page([`Hello ${p.name},`, `Complete your check-in for ${p.hotel} in advance: verify your ID and your door code arrives on your phone on the arrival day.`], { href: p.link, label: 'Check in' }) }),
+};
+TEMPLATES.consulting_request = {
+  tr: (p) => {
+    const lines = [`Yeni danışmanlık talebi: ${p.hotel}`, `Konu: ${p.topic}`, `İsteyen: ${p.user}`, `Telefon: ${p.phone || '–'}`, `Uygun zaman: ${p.when || '–'}`, `Not: ${p.message || '–'}`];
+    return { subject: `Danışmanlık talebi · ${p.hotel} · ${p.topic}`, text: lines.join('\n'), html: page(lines) };
+  },
+  en: (p) => {
+    const lines = [`New consulting request: ${p.hotel}`, `Topic: ${p.topic}`, `From: ${p.user}`, `Phone: ${p.phone || '–'}`, `When: ${p.when || '–'}`, `Note: ${p.message || '–'}`];
+    return { subject: `Consulting request · ${p.hotel} · ${p.topic}`, text: lines.join('\n'), html: page(lines) };
+  },
+};
+
+/** E-05: set at start-up (API and worker) from the email configuration */
+let emailOn = false;
+let teamAddress: string | null = null;
+export function setEmailOn(cfg: EmailConfig | null, env: NodeJS.ProcessEnv = process.env) {
+  emailOn = !!cfg;
+  teamAddress = cfg ? env.TEAM_EMAIL?.trim() || null : null;
+}
+export const isEmailOn = () => emailOn;
+export const teamEmail = () => teamAddress;
+/** E-06 */
+export const guestLocale = (phone?: string | null, email?: string | null): Locale => (/^\+?90/.test((phone ?? '').replace(/\s/g, '')) || /\.tr$/i.test(email ?? '') ? 'tr' : 'en');
 
 export function render(template: string, locale: Locale, params: Record<string, string>): Rendered {
   const t = TEMPLATES[template]?.[locale] ?? TEMPLATES[template]?.tr;

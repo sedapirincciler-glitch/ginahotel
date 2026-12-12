@@ -382,3 +382,4 @@ pre.code{background:var(--panel);border-radius:10px;padding:10px 12px;white-spac
 .oldsite{font-family:Georgia,serif;color:#333;background:#faf7f2;min-height:420px}.oldsite>header{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:#3b2f2f;color:#f5e9d8}
 .oldsite>header nav{display:flex;gap:16px;font-size:14px}.oldsite-hero{padding:60px 24px;text-align:center;display:grid;gap:12px;justify-items:center}.oldsite-hero h2{margin:0;font-size:30px}
 .embed-btn{font:600 16px system-ui,sans-serif;padding:12px 22px;border:0;border-radius:10px;background:#1f5eff;color:#fff;cursor:pointer;min-height:0}.oldsite-hero small{color:#1f5eff;font-family:system-ui;font-weight:700}
+ul.mails{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}ul.mails pre{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--panel);border-radius:8px;padding:8px;margin:6px 0 0}

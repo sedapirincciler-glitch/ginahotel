@@ -1111,6 +1111,8 @@ const tr = {
   'ps.redirected': "Ödeme sayfası açıldı; ödemeyi tamamlayınca rezervasyonunuz onaylanır.",
   'ps.again': "Yeni arama",
   'ps.paidReturn': "Teşekkürler. Ödemeniz tamamlandıysa rezervasyonunuz onaylandı; bilgileri e-postayla alacaksınız.",
+  'ph.mail': "E-postalar (demo)",
+  'ph.noMail': "Henüz e-posta yok. Web sitesinden rezervasyon yapın ya da danışmanlık talebi gönderin.",
   'days.short': 'Pzt,Sal,Çar,Per,Cum,Cmt,Paz',
 };
 
@@ -2221,6 +2223,8 @@ const en: Record<keyof typeof tr, string> = {
   'ps.redirected': "The payment page opened; once you pay, your booking is confirmed.",
   'ps.again': "New search",
   'ps.paidReturn': "Thank you. If your payment went through, your booking is confirmed; the details come by email.",
+  'ph.mail': "Emails (demo)",
+  'ph.noMail': "No emails yet. Book on the website or send a consulting request.",
   'days.short': 'Mon,Tue,Wed,Thu,Fri,Sat,Sun',
 };
 

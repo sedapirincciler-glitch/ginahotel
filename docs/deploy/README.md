@@ -21,6 +21,7 @@ Sağlayıcı kararı: ADR-010 (Plan A DigitalOcean · Plan B Supabase + Railway 
 | `DATA_REGION` | Hayır (`eu`) | ADR-010; bilinmeyen değerle uygulama başlamaz |
 | `EMAIL_PROVIDER` | Hayır | ADR-012. Boşsa e-posta kapalı, davet bağlantısı ekranda gösterilir. Canlıda `resend` |
 | `RESEND_API_KEY` | `EMAIL_PROVIDER=resend` ise | Resend panelinden, yalnızca gönderme yetkili anahtar. Gizli; yalnızca barındırma panelinde girilir |
+| `TEAM_EMAIL` | İsteğe bağlı | Danışmanlık taleplerinin gideceği GinaHotel ekip adresi (K-36), ör. ekip@ginahotel.com. Yoksa talep yalnızca uyarı açar |
 | `EMAIL_FROM` | `EMAIL_PROVIDER` varsa | Ör. `GinaHotel <no-reply@ginahotel.com>` |
 | `APP_URL` | `EMAIL_PROVIDER` varsa | Uygulamanın adresi, https (ör. `https://app.ginahotel.com`); davet bağlantısı bununla kurulur |
 | `TRUST_PROXY` | Evet (`1`) | Platformun yük dengeleyicisi arkasında gerçek istemci IP'si (hız sınırı ve kilitleme için) |

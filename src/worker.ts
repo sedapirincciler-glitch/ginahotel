@@ -7,7 +7,7 @@ import { createDb, migrate } from './db.js';
 import { dataRegion } from './config.js';
 import { runDueJobs } from './integration/jobs.js';
 import { expireHolds, registerPaymentJobs } from './modules/booking/engine.js';
-import { emailConfig, emailProvider, registerEmailJobs } from './modules/notify/email.js';
+import { emailConfig, emailProvider, registerEmailJobs, setEmailOn } from './modules/notify/email.js';
 import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js';
 import { runTaskJobs } from './modules/tasks/tasks.js';
 
@@ -17,6 +17,7 @@ await migrate(db);
 registerPaymentJobs(db);
 registerCheckinJobs(db);
 const email = emailConfig(); // ADR-012: off unless EMAIL_PROVIDER is set
+setEmailOn(email);
 if (email) registerEmailJobs(await emailProvider(email), email);
 
 const INTERVAL_MS = Number(process.env.WORKER_INTERVAL_MS ?? 15_000);

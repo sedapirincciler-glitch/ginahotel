@@ -40,3 +40,9 @@ Canlıya almak için (barındırma kararından sonra):
 5. KVKK: Resend hesap verisi ve kayıtları ABD'de tutuyor → yurt dışı aktarım envanterine eklenir; aktarılan veri yalnızca alıcı adresi, adı ve mesaj.
 
 Testler: `tests/email.test.ts` istek biçimini ve hata eşlemesini sahte `fetch` ile doğrular. Gerçek hesapla bir deneme gönderimi canlıya almadan önce yapılır.
+
+## Added 12 Dec 2026
+- E-05: guest and team messages are queued only when email is on.
+- E-06: a guest's language is Turkish for a +90 phone or a .tr address, else English.
+- Templates: `booking_confirmation` (booking engine, pay at hotel or after payment), `checkin_link` (the self check-in
+  link also by email; the link is stored encrypted), `consulting_request` (to `TEAM_EMAIL`).

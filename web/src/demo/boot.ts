@@ -19,6 +19,9 @@ import { handle, type DemoContext } from './server.js';
 import { seedHistory } from './history.js';
 import * as ck from '../../../src/modules/checkin/checkin.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
+import { runDueJobs } from '../../../src/integration/jobs.js';
+import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
+import { registerEmailJobs, setEmailOn } from '../../../src/modules/notify/email.js';
 import * as prop from '../../../src/modules/property/property.js';
 import * as ws from '../../../src/modules/website/website.js';
 import { fakeIdentity, fakeKbs, fakeLock, fakeMessaging, newFakeIdentityState, newFakeKbsState, newFakeLockState, newFakeMessagingState, completeFakeIdentity } from '../../../src/integration/adapters/fake-checkin.js';
@@ -34,7 +37,11 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   const channelState: FakeState = { roomTypes: [], ratePlans: [], pushes: [], queue: [], acked: [] };
   const paymentState = newFakePaymentState();
   try { registerAdapter('fake', () => fakeAdapter(channelState)); } catch { /* already registered (reset) */ }
-  const ci = { identity: newFakeIdentityState(), lock: newFakeLockState(), kbs: newFakeKbsState(), messaging: newFakeMessagingState() };
+  const ci = { identity: newFakeIdentityState(), lock: newFakeLockState(), kbs: newFakeKbsState(), messaging: newFakeMessagingState(), email: newFakeEmailState() };
+  // email (ADR-012): the demo's outbox is shown on the "Guest phone" page
+  const mailCfg = { provider: 'fake', from: 'Alaçatı Taş Konak <rezervasyon@ginahotel.com>', appUrl: 'https://app.ginahotel.com' };
+  setEmailOn(mailCfg, { TEAM_EMAIL: 'ekip@ginahotel.com' } as any);
+  registerEmailJobs(fakeEmailProvider(ci.email), mailCfg);
   const reg = (domain: string, name: string, make: () => unknown) => { try { register({ domain, provider: 'fake', name, credentialFields: [], hasSandbox: true, dataLocation: 'abroad' } as any, make); } catch { /* already registered */ } };
   reg('identity_verification', 'Kimlik doğrulama (Sumsub gibi)', () => fakeIdentity(ci.identity));
   reg('lock', 'Kilit (Seam gibi)', () => fakeLock(ci.lock));
@@ -270,6 +277,7 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   }
   // the phone shows only what happens from now on
   ci.messaging.sent.length = 0;
+  await runDueJobs(db); ci.email.sent.length = 0;
 
   // last season: stays and the approved budget (performance screen, budget suggestion)
   await seedHistory(db, hotelId, today, T, { STD: 110, DLX: 155, SUI: 235 });

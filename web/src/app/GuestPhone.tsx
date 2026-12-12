@@ -81,6 +81,8 @@ export function GuestPhone() {
             {doorResult != null && <p className={doorResult ? 'pos' : 'neg'}><b>{t(doorResult ? 'ph.opened' : 'ph.notOpened')}</b></p>}
           </section>
           <section className="card">
+            <h2>{t('ph.mail')}</h2>
+            {!phone?.emails?.length ? <p className="hint">{t('ph.noMail')}</p> : <ul className="mails">{phone.emails.map((m: any, i: number) => <li key={i}><details><summary><b>{m.subject}</b> <small>→ {m.to}</small></summary><pre>{m.text}</pre></details></li>)}</ul>}
             <h2>{t('ph.kbs')}</h2>
             {!phone?.kbs?.length ? <p className="hint">{t('ph.noKbs')}</p> : <ul className="events">{phone.kbs.map((k: any, i: number) => <li key={i}><Chip tone={k.kind === 'in' ? 'green' : 'slate'}>{t(k.kind === 'in' ? 'ph.kbsIn' : 'ph.kbsOut')}</Chip> {k.name}{k.room ? ` · ${t('ci.room')} ${k.room}` : ''} <small>{timeLabel(k.at, locale)}</small></li>)}</ul>}
           </section>

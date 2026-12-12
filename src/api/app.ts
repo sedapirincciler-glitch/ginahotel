@@ -10,7 +10,7 @@ import { storedBudgetRoutes } from './v1/stored-budgets.js';
 import { channelRoutes } from './v1/channels.js';
 import { authRoutes } from './v1/auth.js';
 import { bookingRoutes } from './v1/booking.js';
-import { emailConfig, type EmailConfig } from '../modules/notify/email.js';
+import { emailConfig, setEmailOn, type EmailConfig } from '../modules/notify/email.js';
 import { checkinRoutes } from './v1/checkin.js';
 import { moduleRoutes } from './v1/modules.js';
 import { taskRoutes } from './v1/tasks.js';
@@ -90,7 +90,9 @@ export async function buildApp(opts: AppOptions = {}) {
       if (gate) return reply.code(gate.status).send(gate.body);
     });
     await app.register(moduleRoutes(opts.db));
-    await app.register(authRoutes(opts.db, limit.login, opts.email === undefined ? emailConfig() : opts.email));
+    const emailCfg = opts.email === undefined ? emailConfig() : opts.email;
+    setEmailOn(emailCfg); // E-05
+    await app.register(authRoutes(opts.db, limit.login, emailCfg));
     await app.register(storedBudgetRoutes(opts.db));
     await app.register(channelRoutes(opts.db)); // own scope: raw body, verified by signature
     await app.register(paymentWebhookRoutes(opts.db)); // own scope: raw body, verified by signature

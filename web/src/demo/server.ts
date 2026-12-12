@@ -32,6 +32,7 @@ import * as prop from '../../../src/modules/property/property.js';
 import * as ob from '../../../src/modules/onboarding/onboarding.js';
 import * as mv from '../../../src/modules/pms/move.js';
 import * as ws from '../../../src/modules/website/website.js';
+import type { FakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
 import { createHash } from 'node:crypto';
@@ -48,7 +49,7 @@ export interface DemoContext {
   locale: 'tr' | 'en';
   /** self check-in providers (fake, behave like Sumsub, Seam, Bulut KBS, WhatsApp) */
   ci: {
-    identity: FakeIdentityState; lock: FakeLockState; kbs: FakeKbsState; messaging: FakeMessagingState;
+    identity: FakeIdentityState; lock: FakeLockState; kbs: FakeKbsState; messaging: FakeMessagingState; email: FakeEmailState;
     identityConnectionId: string; lockConnectionId: string; baseUrl: string;
   };
 }
@@ -255,7 +256,8 @@ const routes: [string, string, Handler][] = [
   }],
   ['GET', '/demo/phone', async (ctx) => ({ messages: [...ctx.ci.messaging.sent].reverse().map((m) => ({ at: m.at, channel: m.channel, template: m.template, text: m.text })),
     kbs: ctx.ci.kbs.reports.map((r) => ({ kind: r.kind, name: `${r.guest.givenName} ${r.guest.familyName}`, room: r.roomNo, at: r.at })),
-    locks: [...ctx.ci.lock.devices.values()].map((d) => ({ device: d.deviceRef, online: d.online })) })],
+    locks: [...ctx.ci.lock.devices.values()].map((d) => ({ device: d.deviceRef, online: d.online })),
+    emails: [...ctx.ci.email.sent].reverse().map((m) => ({ to: m.to.email, subject: m.subject, text: m.text, tag: m.tag })) })],
   ['POST', '/demo/run-jobs', async (ctx) => ({ ...(await runDueJobs(ctx.db)), pins: await ck.issueDuePins(ctx.db), tasks: await tk.runTaskJobs(ctx.db) })],
 ];
 
@@ -304,6 +306,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
         const gate = await moduleGate(ctx.db, pattern, params, pub ? undefined : () => true);
         if (gate) return gate;
         const r = await fn(ctx, params, body ?? {}, Object.fromEntries(u.searchParams));
+        if (method !== 'GET') await runDueJobs(ctx.db); // the demo's worker: queued emails, KBS reports, refunds go out at once
         return { status: method === 'POST' && /\/(reservations|room-types|rooms|rate-plans|room-closures|lines|holds|budgets|revisions|checkin-link|tasks|requests|consulting-requests)$/.test(u.pathname) ? 201 : 200, body: r };
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };

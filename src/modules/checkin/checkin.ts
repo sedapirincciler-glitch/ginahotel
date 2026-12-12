@@ -29,6 +29,7 @@ import type { AdapterContext } from '../channel/types.js';
 import { openAlert } from '../pms/reservations.js';
 import { autoAssign, checkIn } from '../pms/operations.js';
 import { guestInfo } from '../property/property.js';
+import { queueCheckinLinkEmail } from '../notify/guest-mail.js';
 
 export class CheckinError extends Error {
   constructor(public code: 'not_found' | 'invalid_state' | 'consent_required' | 'not_configured' | 'too_many_attempts', message: string, public params: Record<string, unknown> = {}) { super(message); }
@@ -82,7 +83,8 @@ export async function sendLink(db: Db, hotelId: string, reservationId: string, b
     return { id, res };
   });
   const link = `${baseUrl.replace(/\/+$/, '')}/#checkin=${token}`;
-  await sendMessage(db, hotelId, reservationId, 'checkin_link', { name: r.res.guest_name ?? '', hotel: r.res.hotel, link });
+  await tx(db, [hotelId], (c) => queueCheckinLinkEmail(c, hotelId, reservationId, link, String(Date.now())));
+  if (r.res.guest_phone) await sendMessage(db, hotelId, reservationId, 'checkin_link', { name: r.res.guest_name ?? '', hotel: r.res.hotel, link });
   return { checkinId: r.id, link };
 }
 

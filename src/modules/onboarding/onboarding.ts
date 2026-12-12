@@ -14,6 +14,7 @@ import { setModule, CATALOG, type ModuleKey } from '../platform/modules.js';
 import * as setup from '../pms/setup.js';
 import type { DocumentExtractor } from '../../integration/contracts/document-ai.js';
 import { getProfile } from '../property/property.js';
+import { queueConsultingEmail } from '../notify/guest-mail.js';
 
 export interface Answers {
   has_pms?: 'none' | 'other' | 'paper';
@@ -126,6 +127,7 @@ export async function requestConsulting(c: Tx, hotelId: string, r: { topic: stri
     [hotelId, r.topic, r.message ?? null, r.phone ?? null, r.preferred_time ?? null, userId])).rows[0].id;
   await c.query(`insert into alert (hotel_id, rule_code, priority, dedupe_key, message, reason) values ($1,'CNS-REQUEST','medium',$2,$3,$4)`,
     [hotelId, `consulting:${id}`, 'A consulting request was sent to the GinaHotel team; they will call you.', JSON.stringify({ requestId: id, topic: r.topic })]);
+  await queueConsultingEmail(c, hotelId, id);
   return id as string;
 }
 

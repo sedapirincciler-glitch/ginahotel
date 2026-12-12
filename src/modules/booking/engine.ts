@@ -17,6 +17,7 @@
  *  B-12 No arrival in the past (hotel time zone).
  *  B-11 A payment that cannot be honoured is refunded by a job; if the provider cannot refund, the desk gets an alert to refund by hand.
  */
+import { queueBookingConfirmation } from '../notify/guest-mail.js';
 import { Decimal } from 'decimal.js';
 import { tx, type Db, type Tx } from '../../db.js';
 import { call, credentials } from '../../integration/connections.js';
@@ -142,6 +143,7 @@ export async function hold(db: Db, hotelId: string, h: HoldRequest) {
     // B-02: re-check inside the same transaction; never sell a room we do not have
     if ((await negativeAvailability(c, w.affectedRoomTypes, w.affectedDays)).length) throw new BookingError('not_available', 'This room is no longer available for these dates');
     await c.query('update reservation set idempotency_key = $2, guest_token_hash = $3 where id = $1', [w.id, h.idempotencyKey, sha256(guestToken)]);
+    if (payAtHotel) await queueBookingConfirmation(c, hotelId, w.id);
 
     await ensureFolio(c, hotelId, w.id); // opens with the nights as charges (F-06)
     return { ...(await reservationView(c, w.id)), guestToken, replayed: false };
@@ -314,6 +316,7 @@ async function applyPaymentEvent(db: Db, conn: { id: string; hotel_id: string; d
         [res.id, truth.status === 'authorized' ? 'pre_authorized' : full || p.purpose === 'balance' ? 'paid' : 'deposit_paid', p.provider_payment_id]);
       await c.query(`update night_revenue set counts = true where reservation_room_id in (select id from reservation_room where reservation_id = $1)`, [res.id]);
       await markAvailabilityDirty(c, conn.hotel_id, rooms, nights(days.check_in, days.check_out));
+      if (p.purpose !== 'balance') await queueBookingConfirmation(c, conn.hotel_id, res.id);
     } else {
       await openAlert(c, { hotelId: conn.hotel_id, rule: 'BKG-PAID-NO-ROOM', priority: 'high', key: `paid_no_room:${p.id}`,
         message: 'A payment arrived after the hold expired and the room has been sold. The payment will be refunded; contact the guest.', reason: { reservationId: res.id, paymentId: p.id } });
