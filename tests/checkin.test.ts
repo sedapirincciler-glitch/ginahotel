@@ -114,7 +114,8 @@ describe('link and guest page (C-01, C-02)', () => {
 
 describe('verification rules (C-04, C-05)', () => {
   it('everyone verified → approved; the provider deletes the media; identity stored encrypted', async () => {
-    const res = await reservation('Can Öztürk', 2);
+    // arrival tomorrow: on an arrival day past check-in time the door code goes at once (C-06) and the status is pin_ready, not approved
+    const res = await reservation('Can Öztürk', 2, 1);
     const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);
     expect((await verify(t, 1, 'approved', 'Can', 'Öztürk')).statusCode).toBe(200);
     expect((await detail(await checkinOf(res))).status).toBe('verifying');
@@ -126,7 +127,8 @@ describe('verification rules (C-04, C-05)', () => {
   });
 
   it('low face match: may retry; after 3 attempts → manual review with an alert; the owner decides with a reason', async () => {
-    const res = await reservation('Olivia Brown', 1);
+    // arrival tomorrow: on an arrival day past check-in time the door code goes at once (C-06) and the status is pin_ready, not approved
+    const res = await reservation('Olivia Brown', 1, 1);
     const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);
     await verify(t, 1, 'low_face_match', 'Olivia', 'Brown');
     const id = await checkinOf(res);
