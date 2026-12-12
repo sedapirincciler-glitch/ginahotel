@@ -280,12 +280,14 @@ function Competitors() {
           <button className="primary" disabled={!st.connected || scanning || !active.length} onClick={scan}>{t(scanning ? 'shop.scanning' : 'shop.scan')}</button>
         </div>
       )}
-      <div className="exp-bar">
+      {/* stays on screen while the person scrolls down to the price table */}
+      <div className="exp-bar comp-nav">
         <div className="toolbar">
           <button onClick={() => setFrom(addDays(from, -14))} aria-label={t('common.prev')}>‹</button>
           <b>{dateLabel(days[0], locale)} – {dateLabel(days[13], locale)}</b>
           <button onClick={() => setFrom(addDays(from, 14))} aria-label={t('common.next')}>›</button>
         </div>
+        <button onClick={() => setFrom(today)} disabled={from === today}>{t('common.today')}</button>
         <select aria-label={t('fin.currency')} className="auto" value={cur} onChange={(e) => setCur(e.target.value as 'EUR' | 'TRY')}><option>EUR</option><option>TRY</option></select>
         <span className="grow" />
         <button onClick={template}>{t('rev.csvTemplate')}</button>
@@ -303,8 +305,8 @@ function Competitors() {
         <CompChart days={days} cur={cur} comps={active} rate={rate} ours={d.ours ?? []} />
         <div className="table-scroll">
           <table className="list comp-grid">
-            <thead><tr><th>{t('rev.competitor')}</th>{days.map((day) => <th key={day} className={'num day-head' + (isWeekendNight(day) ? ' wknd' : '')}>
-              <small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dateLabel(day, locale, { day: 'numeric' })}</th>)}</tr></thead>
+            <thead><tr><th>{t('rev.competitor')}</th>{days.map((day, k) => <th key={day} className={'num day-head' + (isWeekendNight(day) ? ' wknd' : '') + (k > 0 && day.endsWith('-01') ? ' month-start' : '')}>
+              <small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dayNum(day, k, locale)}</th>)}</tr></thead>
             <tbody>
               <tr className="ours-row">
                 <td><b>{t('rev.ourPrice')}</b></td>
@@ -343,6 +345,8 @@ function Competitors() {
 
 // a hotel's weekend is the Friday and Saturday nights
 const isWeekendNight = (day: string) => { const w = new Date(day + 'T00:00:00Z').getUTCDay(); return w === 5 || w === 6; };
+// the day number, with the month on the first column and on the 1st, so a range across two months reads right ("1 Oca")
+const dayNum = (day: string, k: number, locale: string) => (k === 0 || day.endsWith('-01') ? dateLabel(day, locale, { day: 'numeric', month: 'short' }) : dateLabel(day, locale, { day: 'numeric' }));
 const COMP_COLORS = ['#e07a10', '#0f9488', '#9b4dca', '#c2410c', '#64748b', '#be185d'];
 
 // competitor prices against ours, one line each; the median shows only from 3 competitors, where it means something
@@ -396,7 +400,7 @@ function CompChart({ days, cur, comps, rate, ours }: { days: string[]; cur: stri
         </div>
       </div>
       <div className="comp-x" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }} aria-hidden="true">
-        {days.map((day, k) => <span key={day} className={(isWeekendNight(day) ? 'wknd' : '') + (k === i ? ' on' : '')}><small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dateLabel(day, locale, { day: 'numeric' })}</span>)}
+        {days.map((day, k) => <span key={day} className={(isWeekendNight(day) ? 'wknd' : '') + (k === i ? ' on' : '') + (k > 0 && day.endsWith('-01') ? ' month-start' : '')}><small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dayNum(day, k, locale)}</span>)}
       </div>
       <p className="comp-sel" aria-live="polite">{i == null ? <span className="muted">{t('rev.chartHint')}</span> : (<>
         <b>{dateLabel(days[i], locale, { weekday: 'long', day: 'numeric', month: 'long' })}</b>

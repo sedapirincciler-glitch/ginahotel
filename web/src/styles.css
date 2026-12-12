@@ -511,3 +511,6 @@ ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}ul.plain li
 .comp-x span.on{background:var(--today);color:var(--blue)}
 .comp-sel{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;font-size:14px;min-height:24px}
 @media (max-width:560px){.comp-x{font-size:11px;margin-left:30px}.comp-x small{font-size:8.5px;letter-spacing:-.02em}.comp-plot{padding-left:30px}.comp-chart{padding:12px 10px 10px}}
+.comp-nav{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin:0 0 6px;border-bottom:1px solid var(--line)}
+.comp-grid th.month-start,.comp-grid td.month-start,.comp-x span.month-start{box-shadow:inset 2px 0 0 var(--mute)}
+.comp-grid th.day-head,.comp-x span{white-space:nowrap}
