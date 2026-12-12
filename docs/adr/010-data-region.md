@@ -1,6 +1,6 @@
 # ADR-010 · Veri bölgesi: global ürün, otel başına bölge
 
-*Durum: Veri bölgesi kararı kabul edildi (11 Aralık 2026); sağlayıcı seçimi karar bekliyor (Plan A önerilen, Plan B alternatif) · Yerine geçtiği: Sistem_Mimarisi.md İ4 "Veri Türkiye'de" · İlgili: ADR-003 (entegrasyon katmanı, KVKK envanteri), ADR-006 (otel ayrımı)*
+*Durum: Veri bölgesi kararı kabul edildi (11 Aralık 2026); sağlayıcı: **Plan B seçildi (12 Aralık 2026, Seda)** · Yerine geçtiği: Sistem_Mimarisi.md İ4 "Veri Türkiye'de" · İlgili: ADR-003 (entegrasyon katmanı, KVKK envanteri), ADR-006 (otel ayrımı)*
 
 ## Bağlam
 
@@ -12,13 +12,12 @@
 
 1. **Tek kod, birden çok bölge.** Her bölgede ayrı bir kurulum çalışır: uygulama + worker + PostgreSQL. Bölgeler veri paylaşmaz.
 2. **İlk bölge: AB (Frankfurt).** Pilot (Nisan 2027, 10 otel) ve Yunan adaları için. Türk otellerin verisi için KVKK standart sözleşmesi imzalanır ve bildirilir.
-3. **Sağlayıcı: DigitalOcean.**
-   - Uygulama sunucusu ve yönetilen PostgreSQL Frankfurt'ta.
-   - Seçim ölçütü: tek kişi işletebilir, fiyat sabit, yedekleme sağlayıcıda.
-   - Fiyatlar maliyet tablosunda.
+3. **Sağlayıcı: Plan B (12 Aralık 2026).** Supabase (PostgreSQL, Frankfurt) + Railway (API ve worker, Amsterdam) + Cloudflare (DNS, sonra) + Resend (e-posta). Kurulum: `docs/deploy/railway-supabase.md`.
+   - Railway riski (aşağıda) kurulum adımlarındaki önlemlerle karşılanır: ayrı ve güçlü anahtarlar, her hesapta 2FA, Supabase'de Data API kapalı.
+   - Plan A (DigitalOcean) ve B2 yedek olarak kalır; imaj her planda aynı, geçiş kod değişikliği istemez.
 4. **Türkiye bölgesi sonra açılır.** Verisinin Türkiye'de kalmasını şart koşan bir müşteri olursa açılır. Aday: Google Cloud Türkiye bölgesi (Turkcell ile, Ankara; duyuruldu, henüz açık değil) ya da yerli bir sağlayıcı.
 
-## Sağlayıcı: Plan B (alternatif, karar bekliyor)
+## Sağlayıcı: Plan B (seçildi)
 
 Supabase (PostgreSQL, Frankfurt) + Railway (API ve worker, Amsterdam) + Cloudflare (DNS, saldırı koruması, ön yüz) + Resend (işlem e-postası). Vercel bilerek yok: ücretsiz planı ticari kullanıma kapalı, Pro kişi başı aylık $20; ön yüz sade bir sayfa, Cloudflare Pages ya da Netlify yeter.
 
@@ -44,7 +43,7 @@ Plan B'nin şartları (seçilirse):
 
 **Plan B2:** Supabase + DigitalOcean App Platform + Cloudflare + Resend. Supabase'in SQL paneli avantajını korur, Railway riskini dışarıda bırakır.
 
-**Karar:** Seda ve Cenk verecek. Railway'in son olay raporu (soruşturma sonucu) yayınlanınca yeniden bakılır.
+**Karar:** Plan B seçildi (12 Aralık 2026, Seda). Railway'in son olay raporu (soruşturma sonucu) yayınlanınca yeniden bakılır; sorun çıkarsa API ve worker DigitalOcean'a taşınır (Plan B2), veritabanı yerinde kalır.
 
 ## Kurallar
 
@@ -74,5 +73,5 @@ Plan B'nin şartları (seçilirse):
 
 - [x] `db/migrations/007_data_region.sql`, `src/config.ts` (`DATA_REGION`), otel oluşturma bölgeyi yazar, başlangıç kontrolü
 - [x] `tests/region.test.ts`
-- [ ] Kurulum betikleri (DigitalOcean hesabı açılınca)
+- [x] Kurulum rehberi: `docs/deploy/railway-supabase.md` (Railway ayarları panelden; railway.json kullanılmaz, Railway'de kullanımdan kalktı)
 - [ ] Bölgeler arası otel taşıma aracı (gerektiğinde)

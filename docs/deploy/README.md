@@ -1,6 +1,6 @@
 # Kurulum ve işletme (her barındırma planında aynı)
 
-Sağlayıcı kararı: ADR-010 (Plan A DigitalOcean · Plan B Supabase + Railway · Plan B2 Supabase + DigitalOcean). Bu belge hangisi seçilirse seçilsin geçerli; sağlayıcıya özel kurulum dosyası karar verilince eklenecek.
+Sağlayıcı kararı: ADR-010, **Plan B seçildi** (Supabase + Railway + Cloudflare + Resend). Bu belge her planda geçerli; Plan B için adım adım kurulum: [`railway-supabase.md`](railway-supabase.md).
 
 ## Ne çalışır
 

@@ -9,7 +9,11 @@ const APP_ROLE = process.env.DB_APP_ROLE ?? 'gina_app';
 if (!/^[a-z_][a-z0-9_]*$/.test(APP_ROLE)) throw new Error('DB_APP_ROLE is not a valid role name');
 
 export function createDb(url = process.env.DATABASE_URL ?? 'postgres://gina:gina@localhost/gina'): Db {
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  // Managed databases (Supabase) sign their TLS certificate with their own CA: give it as PEM in DATABASE_CA_CERT and the
+  // connection is encrypted and verified. Leave sslmode out of DATABASE_URL then, or it overrides this.
+  const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, '\n').trim();
+  const max = Number(process.env.DB_POOL_MAX ?? 10);
+  const pool = new pg.Pool({ connectionString: url, max: Number.isInteger(max) && max > 0 ? max : 10, ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}) });
   pg.types.setTypeParser(1700, (v) => Number(v)); // numeric → number (reading only; calculations use Decimal)
   return pool;
 }
