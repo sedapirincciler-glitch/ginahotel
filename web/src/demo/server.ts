@@ -35,6 +35,7 @@ import * as ws from '../../../src/modules/website/website.js';
 import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
+import * as auto from '../../../src/modules/revenue/auto.js';
 import type { FakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
@@ -112,13 +113,20 @@ const routes: [string, string, Handler][] = [
   // revenue (ADR-021)
   ['GET', '/v1/hotels/:hotelId/revenue/pace', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => rev.pace(c, h, q.from ?? await rev.hotelToday(c, h), Number(q.days ?? 30), q.room_type_id))],
   ['GET', '/v1/hotels/:hotelId/revenue/recommendations', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => rev.listRecommendations(c, h, q.status === 'decided' ? 'decided' : 'pending'))],
-  ['POST', '/v1/hotels/:hotelId/revenue/recommendations/refresh', (ctx, p) => inHotel(ctx, p, (c, h) => rev.generate(c, h))],
+  ['POST', '/v1/hotels/:hotelId/revenue/recommendations/refresh', (ctx, p) => inHotel(ctx, p, (c, h) => auto.refresh(c, h))],
   ['POST', '/v1/hotels/:hotelId/revenue/recommendations/decide', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.decide(c, h, b.ids ?? [], b, ctx.user.id))],
   ['GET', '/v1/hotels/:hotelId/competitors', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => rev.competitors(c, h, q.from ?? await rev.hotelToday(c, h), Number(q.days ?? 30)))],
   ['POST', '/v1/hotels/:hotelId/competitors', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.saveCompetitor(c, h, b))],
   ['PATCH', '/v1/hotels/:hotelId/competitors/:id', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.saveCompetitor(c, h, { ...b, id: p.id }))],
   ['DELETE', '/v1/hotels/:hotelId/competitors/:id', (ctx, p) => inHotel(ctx, p, async (c, h) => { await rev.deleteCompetitor(c, h, p.id); return {}; })],
   ['PUT', '/v1/hotels/:hotelId/competitor-rates', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.saveCompetitorRates(c, h, b.rows ?? [], b.source ?? 'manual', ctx.user.id))],
+  ['GET', '/v1/hotels/:hotelId/revenue/auto', (ctx, p) => inHotel(ctx, p, (c, h) => auto.overview(c, h))],
+  ['PUT', '/v1/hotels/:hotelId/revenue/auto', (ctx, p, b) => inHotel(ctx, p, (c, h) => auto.saveSettings(c, h, b, ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/revenue/exclusions', (ctx, p, b) => inHotel(ctx, p, (c, h) => auto.addExclusion(c, h, b, ctx.user.id))],
+  ['DELETE', '/v1/hotels/:hotelId/revenue/exclusions/:id', (ctx, p) => inHotel(ctx, p, async (c, h) => { await auto.deleteExclusion(c, h, p.id); return {}; })],
+  ['GET', '/v1/hotels/:hotelId/revenue/locks', (ctx, p, _b, q) => inHotel(ctx, p, async (c, h) => auto.locks(c, h, q.from ?? await rev.hotelToday(c, h), Number(q.days ?? 60)))],
+  ['PUT', '/v1/hotels/:hotelId/revenue/locks', (ctx, p, b) => inHotel(ctx, p, (c, h) => auto.setLock(c, h, b.rate_plan_id, b.days ?? [], !!b.locked, ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/revenue/recommendations/:id/undo', (ctx, p) => inHotel(ctx, p, (c, h) => auto.undo(c, h, p.id, ctx.user.id))],
   ['GET', '/v1/hotels/:hotelId/revenue/bounds', (ctx, p) => inHotel(ctx, p, (c, h) => rev.bounds(c, h))],
   ['PUT', '/v1/hotels/:hotelId/rate-plans/:id/bounds', (ctx, p, b) => inHotel(ctx, p, (c, h) => rev.setBounds(c, h, p.id, b.floor ?? null, b.ceiling ?? null))],
   // finance core (ADR-020)
@@ -337,7 +345,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
-        if (e instanceof rev.RevenueError) return { status: ({ not_found: 404, conflict: 409, not_pending: 409 } as Record<string, number>)[e.code] ?? 422, body: { error: `rev_${e.code}`, message: e.message, params: e.params } };
+        if (e instanceof rev.RevenueError) return { status: ({ not_found: 404, conflict: 409, not_pending: 409, price_changed: 409 } as Record<string, number>)[e.code] ?? 422, body: { error: `rev_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof fin.FinanceError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'invalid_request' ? 'invalid_actuals' : e.code, message: e.message, params: e.params } };
         if (e instanceof ws.WebsiteError) return { status: e.code === 'conflict' ? 409 : e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'conflict' ? 'slug_taken' : e.code, message: e.message, params: e.params } };
         if (e instanceof ob.OnboardingError) return { status: e.code === 'conflict' ? 409 : 422, body: { error: e.code, message: e.message, params: e.params } };

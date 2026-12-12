@@ -11,7 +11,7 @@ import { emailConfig, emailProvider, registerEmailJobs, setEmailOn } from './mod
 import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js';
 import { runTaskJobs } from './modules/tasks/tasks.js';
 import { runAlertRules } from './modules/finance/alerts.js';
-import { runRecommendations } from './modules/revenue/revenue.js';
+import { runRecommendations } from './modules/revenue/auto.js';
 import { sendWeeklyReports } from './modules/finance/weekly.js';
 
 dataRegion(); // R-03

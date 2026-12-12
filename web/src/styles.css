@@ -445,3 +445,9 @@ select.auto{width:auto}
 .comp-grid th,.comp-grid td{padding:4px}
 .comp-list{list-style:none;padding:0;margin:12px 0;display:flex;flex-wrap:wrap;gap:8px 18px}.comp-list li{display:flex;gap:8px;align-items:center}
 .bounds td input{max-width:130px;text-align:right}.bounds tr.bad input{border-color:var(--red)}
+.auto-head{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start;margin:0 0 14px}
+.auto-head.on{border-color:color-mix(in srgb,var(--green) 45%,var(--line))}.auto-head h2{display:flex;gap:8px;align-items:center}
+.auto-switch{display:flex;gap:8px;flex-wrap:wrap;align-items:center;max-width:320px}
+.warn-box{border:1.5px solid color-mix(in srgb,var(--amber) 55%,var(--line));border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.inline-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.inline-form input,.inline-form select{width:auto;flex:1 1 140px}
+ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}ul.plain li{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

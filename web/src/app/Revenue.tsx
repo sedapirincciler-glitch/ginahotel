@@ -8,25 +8,26 @@ import { Chip, Empty, Field } from './ui.js';
 import { addDays, dateLabel, money } from './util.js';
 import { parseCompetitorCsv, type ParsedCsv } from '../../../src/modules/revenue/csv.js';
 
-type Tab = 'recs' | 'pace' | 'comp' | 'bounds';
+type Tab = 'recs' | 'pace' | 'comp' | 'bounds' | 'auto';
 const pct = (v: number | null | undefined, locale: string) => (v == null ? '–' : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(v));
 const signedInt = (v: number | null | undefined) => (v == null ? '–' : v > 0 ? `+${v}` : String(v));
 
 export function RevenuePage() {
   const { t } = useApp();
-  const [tab, setTab] = useState<Tab>(() => (['recs', 'pace', 'comp', 'bounds'].includes(location.hash.split('/')[1]) ? location.hash.split('/')[1] as Tab : 'recs'));
+  const [tab, setTab] = useState<Tab>(() => (['recs', 'pace', 'comp', 'bounds', 'auto'].includes(location.hash.split('/')[1]) ? location.hash.split('/')[1] as Tab : 'recs'));
   const go = (x: Tab) => { setTab(x); history.replaceState(null, '', `#revenue/${x}`); };
   return (
     <section className="page">
       <header className="page-head"><h1>{t('rev.title')}</h1></header>
       <p className="lead">{t('rev.lead')}</p>
       <div className="tabs" role="tablist">
-        {(['recs', 'pace', 'comp', 'bounds'] as Tab[]).map((x) => <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => go(x)}>{t(`rev.tab.${x}`)}</button>)}
+        {(['recs', 'pace', 'comp', 'bounds', 'auto'] as Tab[]).map((x) => <button key={x} role="tab" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => go(x)}>{t(`rev.tab.${x}`)}</button>)}
       </div>
       {tab === 'recs' && <Recommendations />}
       {tab === 'pace' && <Pace />}
       {tab === 'comp' && <Competitors />}
       {tab === 'bounds' && <Bounds />}
+      {tab === 'auto' && <AutoPricing go={go} />}
     </section>
   );
 }
@@ -72,8 +73,12 @@ function Recommendations() {
     finally { setBusy(false); }
   };
   const refresh = async () => {
-    try { const r = await api('POST', `/v1/hotels/${hotelId}/revenue/recommendations/refresh`); toast(t('rev.refreshed', { n: r.pending, c: r.created, e: r.expired })); changed(); } catch (e) { fail(e); }
+    try {
+      const r = await api('POST', `/v1/hotels/${hotelId}/revenue/recommendations/refresh`);
+      toast(t('rev.refreshed', { n: r.pending, c: r.created, e: r.expired }) + (r.auto?.applied ? ' · ' + t('auto.appliedN', { n: r.auto.applied }) : '')); changed();
+    } catch (e) { fail(e); }
   };
+  const undo = async (id: string) => { try { await api('POST', `/v1/hotels/${hotelId}/revenue/recommendations/${id}/undo`); toast(t('auto.undoneOk')); changed(); } catch (e) { fail(e); } };
   if (!d) return <Empty>{t('common.loading')}</Empty>;
   return (
     <>
@@ -131,9 +136,10 @@ function Recommendations() {
         <details className="card decided">
           <summary><b>{t('rev.decided')}</b></summary>
           <ul>{done.slice(0, 30).map((r) => (
-            <li key={r.id}><Chip tone={r.status === 'accepted' ? 'green' : 'slate'}>{t(`rev.st.${r.status}`)}</Chip> {dateLabel(r.day, locale)} · {r.room_type_name} {r.rate_plan_code} · {t(`rev.dir.${r.direction}`)}
+            <li key={r.id}><Chip tone={r.status === 'accepted' ? 'green' : 'slate'}>{t(`rev.st.${r.status}`)}</Chip>{r.auto && <> <Chip tone="blue">{t('auto.chip')}</Chip></>}{r.undone_at && <> <Chip>{t('auto.undone')}</Chip></>} {dateLabel(r.day, locale)} · {r.room_type_name} {r.rate_plan_code} · {t(`rev.dir.${r.direction}`)}
               {r.applied_price != null && <> · {money(r.current_price, r.currency, locale)} → <b>{money(r.applied_price, r.currency, locale)}</b></>}
-              {r.decision_note && <em className="muted"> · “{r.decision_note}”</em>}<small className="muted"> · {r.decided_by_name}</small></li>
+              {r.decision_note && r.decision_note !== 'auto' && <em className="muted"> · “{r.decision_note}”</em>}<small className="muted"> · {r.auto ? t('auto.byRule') : r.decided_by_name}</small>
+              {r.status === 'accepted' && !r.undone_at && <button className="link" onClick={() => undo(r.id)}>{t('auto.undo')}</button>}</li>
           ))}</ul>
         </details>
       )}
@@ -311,7 +317,7 @@ function Bounds() {
       <div className="table-scroll">
         <table className="list stack bounds">
           <thead><tr><th>{t('rev.plan')}</th><th className="num">{t('rev.floor')}</th><th className="num">{t('rev.ceiling')}</th></tr></thead>
-          <tbody>{d.map((p) => <BoundRow key={p.id + version} p={p} onSave={save} t={t} />)}</tbody>
+          <tbody>{d.map((p) => <BoundRow key={p.id} p={p} onSave={save} t={t} />)}</tbody>
         </table>
       </div>
     </>
@@ -320,6 +326,9 @@ function Bounds() {
 function BoundRow({ p, onSave, t }: { p: any; onSave: (p: any, f: string, c: string) => void; t: (k: string) => string }) {
   const [f, setF] = useState(p.floor == null ? '' : String(p.floor));
   const [c, setC] = useState(p.ceiling == null ? '' : String(p.ceiling));
+  // keep what the person is typing; take the saved values only when they really change on the server
+  useEffect(() => { setF(p.floor == null ? '' : String(p.floor)); }, [p.floor]);
+  useEffect(() => { setC(p.ceiling == null ? '' : String(p.ceiling)); }, [p.ceiling]);
   const bad = f !== '' && c !== '' && Number(f.replace(',', '.')) > Number(c.replace(',', '.'));
   return (
     <tr className={bad ? 'bad' : ''}>
@@ -330,3 +339,97 @@ function BoundRow({ p, onSave, t }: { p: any; onSave: (p: any, f: string, c: str
   );
 }
 
+
+// ---------------------------------------------------------------- automatic pricing (ADR-022); the shown name comes from 'auto.name'
+function AutoPricing({ go }: { go: (t: Tab) => void }) {
+  const { api, hotelId, today, t, locale, version, changed, toast, fail } = useApp();
+  const [o, setO] = useState<any | null>(null);
+  const [plans, setPlans] = useState<any[]>([]);
+  const [lk, setLk] = useState<any[]>([]);
+  const [ex, setEx] = useState({ start_date: today, end_date: today, note: '' });
+  const [lock, setLock] = useState({ plan: '', from: today, to: today });
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    api('GET', `/v1/hotels/${hotelId}/revenue/auto`).then(setO).catch(fail);
+    api('GET', `/v1/hotels/${hotelId}/revenue/bounds`).then((x) => { setPlans(x.plans); setLock((l) => ({ ...l, plan: l.plan || x.plans[0]?.id || '' })); }).catch(() => {});
+    api('GET', `/v1/hotels/${hotelId}/revenue/locks?from=${today}&days=180`).then((x) => setLk(x.locks)).catch(() => {});
+  }, [version]);
+  if (!o) return <Empty>{t('common.loading')}</Empty>;
+  const s = o.settings;
+  const save = async (patch: Record<string, unknown>) => {
+    try { setO(await api('PUT', `/v1/hotels/${hotelId}/revenue/auto`, patch)); toast(t('auto.saved')); setSure(false); changed(); } catch (e) { fail(e); }
+  };
+  const num = (k: string, v: string, scale = 1) => { const n = Number(v.replace(',', '.')) / scale; if (Number.isFinite(n) && n !== s[k]) save({ [k]: n }); };
+  const days = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d); return out; };
+  const planName = (id: string) => { const p = plans.find((x) => x.id === id); return p ? `${p.room_type} · ${p.code}` : id; };
+  const r = o.readiness;
+  return (
+    <>
+      <div className={'card auto-head ' + (s.auto_apply ? 'on' : '')}>
+        <div>
+          <h2>{t('auto.name')} <Chip tone={s.auto_apply ? 'green' : 'slate'}>{t(s.auto_apply ? 'auto.on' : 'auto.off')}</Chip></h2>
+          <p className="hint">{t('auto.lead', { up: s.step_up_pct, down: s.step_down_pct })}</p>
+          <p>{r.decided ? t('auto.readiness', { p: pct(r.agreement, locale), n: r.decided }) : t('auto.readinessNone')}</p>
+          {o.last_30_days.applied + o.last_30_days.undone > 0 && <p className="muted">{t('auto.last30', { a: o.last_30_days.applied, u: o.last_30_days.undone })}</p>}
+        </div>
+        <div className="auto-switch">
+          {s.auto_apply
+            ? <button onClick={() => save({ auto_apply: false })}>{t('auto.turnOff')}</button>
+            : sure ? <><button className="primary" onClick={() => save({ auto_apply: true })}>{t('auto.confirmOn')}</button><button onClick={() => setSure(false)}>{t('common.cancel')}</button></>
+              : <button className="primary" onClick={() => setSure(true)}>{t('auto.turnOn')}</button>}
+          {sure && <small className="muted">{t('auto.sure')}</small>}
+        </div>
+      </div>
+      {o.plans_without_bounds.length > 0 && (
+        <p className="warn-box">{t('auto.noBounds', { list: o.plans_without_bounds.map((p: any) => `${p.room_type} ${p.code}`).join(', ') })} <button className="link" onClick={() => go('bounds')}>{t('auto.setBounds')}</button></p>
+      )}
+
+      <section className="card">
+        <h2>{t('auto.rules')}</h2>
+        <div className="thr-fields">
+          <label><span>{t('auto.stepUp')}</span><input type="number" min={0.5} max={30} step={0.5} defaultValue={s.step_up_pct} key={'u' + s.step_up_pct} onBlur={(e) => num('step_up_pct', e.target.value)} /><small>%</small></label>
+          <label><span>{t('auto.stepDown')}</span><input type="number" min={0.5} max={30} step={0.5} defaultValue={s.step_down_pct} key={'d' + s.step_down_pct} onBlur={(e) => num('step_down_pct', e.target.value)} /><small>%</small></label>
+          <label><span>{t('auto.minChange')}</span><input type="number" min={0} step={1} defaultValue={s.min_change} key={'m' + s.min_change} onBlur={(e) => num('min_change', e.target.value)} /><small>{t('auto.unitMoney')}</small></label>
+          <label><span>{t('auto.minConf')}</span><input type="number" min={50} max={90} step={5} defaultValue={Math.round(s.min_confidence * 100)} key={'c' + s.min_confidence} onBlur={(e) => num('min_confidence', e.target.value, 100)} /><small>%</small></label>
+          <label><span>{t('auto.skipDays')}</span><input type="number" min={0} max={30} step={1} defaultValue={s.skip_days} key={'s' + s.skip_days} onBlur={(e) => num('skip_days', e.target.value)} /><small>{t('unit.days')}</small></label>
+        </div>
+        <p className="hint">{t('auto.rulesNote')}</p>
+      </section>
+
+      <div className="sum-grid">
+        <section className="card">
+          <h2>{t('auto.exclusions')}</h2>
+          <p className="hint">{t('auto.exclusionsLead')}</p>
+          {o.exclusions.length === 0 ? <p className="muted">{t('auto.noExclusions')}</p> : (
+            <ul className="plain">{o.exclusions.map((x: any) => (
+              <li key={x.id}>{dateLabel(x.start_date, locale)} – {dateLabel(x.end_date, locale)}{x.note && <em className="muted"> · {x.note}</em>}
+                <button className="link danger" onClick={async () => { try { await api('DELETE', `/v1/hotels/${hotelId}/revenue/exclusions/${x.id}`); changed(); } catch (e) { fail(e); } }}>{t('rev.delete')}</button></li>
+            ))}</ul>
+          )}
+          <div className="inline-form">
+            <input type="date" aria-label={t('auto.from')} value={ex.start_date} onChange={(e) => setEx({ ...ex, start_date: e.target.value, end_date: ex.end_date < e.target.value ? e.target.value : ex.end_date })} />
+            <input type="date" aria-label={t('auto.to')} value={ex.end_date} min={ex.start_date} onChange={(e) => setEx({ ...ex, end_date: e.target.value })} />
+            <input aria-label={t('rev.note')} placeholder={t('auto.exPh')} maxLength={120} value={ex.note} onChange={(e) => setEx({ ...ex, note: e.target.value })} />
+            <button onClick={async () => { try { await api('POST', `/v1/hotels/${hotelId}/revenue/exclusions`, { ...ex, note: ex.note || undefined }); setEx({ ...ex, note: '' }); changed(); } catch (e) { fail(e); } }}>{t('common.add')}</button>
+          </div>
+        </section>
+        <section className="card">
+          <h2>{t('auto.locks')}</h2>
+          <p className="hint">{t('auto.locksLead')}</p>
+          <div className="inline-form">
+            <select aria-label={t('rev.plan')} value={lock.plan} onChange={(e) => setLock({ ...lock, plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.room_type} · {p.code}</option>)}</select>
+            <input type="date" aria-label={t('auto.from')} value={lock.from} onChange={(e) => setLock({ ...lock, from: e.target.value, to: lock.to < e.target.value ? e.target.value : lock.to })} />
+            <input type="date" aria-label={t('auto.to')} value={lock.to} min={lock.from} onChange={(e) => setLock({ ...lock, to: e.target.value })} />
+            {[true, false].map((on) => <button key={String(on)} disabled={!lock.plan} onClick={async () => {
+              try { await api('PUT', `/v1/hotels/${hotelId}/revenue/locks`, { rate_plan_id: lock.plan, days: days(lock.from, lock.to), locked: on }); toast(t(on ? 'auto.locked' : 'auto.unlocked')); changed(); } catch (e) { fail(e); }
+            }}>{t(on ? 'auto.lock' : 'auto.unlock')}</button>)}
+          </div>
+          {lk.length > 0 && <ul className="plain">{Object.entries(lk.reduce((m: Record<string, string[]>, x: any) => ({ ...m, [x.rate_plan_id]: [...(m[x.rate_plan_id] ?? []), x.day] }), {})).map(([id, ds]) => (
+            <li key={id}><b>{planName(id)}</b>: {(ds as string[]).slice(0, 8).map((d) => dateLabel(d, locale)).join(', ')}{(ds as string[]).length > 8 ? ` +${(ds as string[]).length - 8}` : ''}</li>
+          ))}</ul>}
+        </section>
+      </div>
+      <div className="notes"><p>{t('auto.compare')}</p></div>
+    </>
+  );
+}

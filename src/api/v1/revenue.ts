@@ -3,12 +3,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { tx, type Db } from '../../db.js';
 import { requireHotelPermission, requireSession, sessionUser } from '../guard.js';
 import * as rev from '../../modules/revenue/revenue.js';
+import * as auto from '../../modules/revenue/auto.js';
 import { PmsError } from '../../modules/pms/setup.js';
 
 const uuid = { type: 'string', format: 'uuid' } as const;
 const date = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
 const daysS = { type: 'string', pattern: '^([1-9]|[1-9]\\d|1[0-7]\\d|180)$' } as const;
-const STATUS: Record<string, number> = { not_found: 404, conflict: 409, not_pending: 409, invalid_request: 422, wrong_direction: 422, out_of_bounds: 422 };
+const STATUS: Record<string, number> = { not_found: 404, conflict: 409, not_pending: 409, price_changed: 409, invalid_request: 422, wrong_direction: 422, out_of_bounds: 422 };
 
 export function revenueRoutes(db: Db) {
   return async (app: FastifyInstance) => {
@@ -39,7 +40,7 @@ export function revenueRoutes(db: Db) {
 
     app.post<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/recommendations/refresh', {
       schema: { tags, security, summary: 'Run the rule-based provider now (RV-07)', params: hp() },
-    }, (req, reply) => run(req, reply, (c, h) => rev.generate(c, h)));
+    }, (req, reply) => run(req, reply, (c, h) => auto.refresh(c, h)));
 
     app.post<{ Params: { hotelId: string }; Body: { ids: string[]; action: 'accept' | 'reject'; price?: number; pct?: number; note?: string } }>('/v1/hotels/:hotelId/revenue/recommendations/decide', {
       schema: { tags, security, summary: 'Accept with the person’s own price (or % change), or reject (RV-06)', params: hp(),
@@ -66,6 +67,27 @@ export function revenueRoutes(db: Db) {
             competitor_id: uuid, competitor: { type: 'string', maxLength: 80 }, day: date, price: { type: ['number', 'null'] }, currency: { type: 'string', enum: ['EUR', 'TRY'] } } } } } } },
     }, (req, reply) => run(req, reply, (c, h, u) => rev.saveCompetitorRates(c, h, req.body.rows, req.body.source ?? 'manual', u)));
 
+    // automatic pricing (ADR-022)
+    app.get<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/auto', { schema: { tags, security, summary: 'Automatic pricing settings, exclusions, readiness', params: hp() } },
+      (req, reply) => run(req, reply, (c, h) => auto.overview(c, h)));
+    app.put<{ Params: { hotelId: string }; Body: Record<string, unknown> }>('/v1/hotels/:hotelId/revenue/auto', {
+      schema: { tags, security, params: hp(), body: { type: 'object', additionalProperties: false, properties: {
+        auto_apply: { type: 'boolean' }, step_up_pct: { type: 'number' }, step_down_pct: { type: 'number' }, min_change: { type: 'number' }, min_confidence: { type: 'number' }, skip_days: { type: 'integer' } } } },
+    }, (req, reply) => run(req, reply, (c, h, u) => auto.saveSettings(c, h, req.body as any, u)));
+    app.post<{ Params: { hotelId: string }; Body: { start_date: string; end_date: string; note?: string } }>('/v1/hotels/:hotelId/revenue/exclusions', {
+      schema: { tags, security, params: hp(), body: { type: 'object', required: ['start_date', 'end_date'], additionalProperties: false, properties: { start_date: date, end_date: date, note: { type: 'string', maxLength: 120 } } } },
+    }, async (req, reply) => { const r = await run(req, reply, (c, h, u) => auto.addExclusion(c, h, req.body, u)); if (!reply.sent) reply.code(201); return r; });
+    app.delete<{ Params: { hotelId: string; id: string } }>('/v1/hotels/:hotelId/revenue/exclusions/:id', { schema: { tags, security, params: hp({ id: uuid }) } },
+      async (req, reply) => { await run(req, reply, (c, h) => auto.deleteExclusion(c, h, req.params.id)); if (!reply.sent) reply.code(204).send(); });
+    app.get<{ Params: { hotelId: string }; Querystring: { from?: string; days?: string } }>('/v1/hotels/:hotelId/revenue/locks', {
+      schema: { tags, security, params: hp(), querystring: { type: 'object', properties: { from: date, days: daysS } } },
+    }, (req, reply) => run(req, reply, async (c, h) => auto.locks(c, h, req.query.from ?? await rev.hotelToday(c, h), Number(req.query.days ?? 60))));
+    app.put<{ Params: { hotelId: string }; Body: { rate_plan_id: string; days: string[]; locked: boolean } }>('/v1/hotels/:hotelId/revenue/locks', {
+      schema: { tags, security, params: hp(), body: { type: 'object', required: ['rate_plan_id', 'days', 'locked'], additionalProperties: false, properties: {
+        rate_plan_id: uuid, days: { type: 'array', minItems: 1, maxItems: 400, items: date }, locked: { type: 'boolean' } } } },
+    }, (req, reply) => run(req, reply, (c, h, u) => auto.setLock(c, h, req.body.rate_plan_id, req.body.days, req.body.locked, u)));
+    app.post<{ Params: { hotelId: string; id: string } }>('/v1/hotels/:hotelId/revenue/recommendations/:id/undo', { schema: { tags, security, summary: 'Put back the price an accepted recommendation replaced (AA-05)', params: hp({ id: uuid }) } },
+      (req, reply) => run(req, reply, (c, h, u) => auto.undo(c, h, req.params.id, u)));
     app.get<{ Params: { hotelId: string } }>('/v1/hotels/:hotelId/revenue/bounds', { schema: { tags, security, summary: 'Floor and ceiling of every active rate plan', params: hp() } },
       (req, reply) => run(req, reply, (c, h) => rev.bounds(c, h)));
     app.put<{ Params: { hotelId: string; id: string }; Body: { floor: number | null; ceiling: number | null } }>('/v1/hotels/:hotelId/rate-plans/:id/bounds', {

@@ -27,12 +27,12 @@
  *  RV-08 Without last year's data RB-02 and RB-05 do not run (UYR-K5); the screen says so.
  */
 import { Decimal } from 'decimal.js';
-import { tx, type Db, type Tx } from '../../db.js';
+import type { Tx } from '../../db.js';
 import { setRates } from '../pms/setup.js';
 import type { RateRecommendation, RateRecommender, RecommendationContext } from './recommender.js';
 
 export class RevenueError extends Error {
-  constructor(public code: 'not_found' | 'invalid_request' | 'wrong_direction' | 'out_of_bounds' | 'not_pending' | 'conflict', message: string, public params: Record<string, unknown> = {}) { super(message); }
+  constructor(public code: 'not_found' | 'invalid_request' | 'wrong_direction' | 'out_of_bounds' | 'not_pending' | 'conflict' | 'price_changed', message: string, public params: Record<string, unknown> = {}) { super(message); }
 }
 
 export const RULES = { horizon: 60, full: 0.85, fullLead: 2, aheadPct: 0.15, aheadMin: 2, aheadLead: 60, pickupPct: 0.3, pickupMin: 2, pickupOcc: 0.5,
@@ -199,7 +199,7 @@ export async function generate(c: Tx, hotelId: string, opts: { provider?: RateRe
 
 export async function listRecommendations(c: Tx, hotelId: string, status: 'pending' | 'decided' = 'pending') {
   const rows = (await c.query(`select x.id, x.day::text as day, x.direction, x.confidence::float8 confidence, x.reasons, x.inputs, x.current_price::float8 current_price,
-      x.recommended_price::float8 recommended_price, x.status, x.applied_price::float8 applied_price, x.decided_at, x.decision_note, x.provider, x.provider_version, x.created_at,
+      x.recommended_price::float8 recommended_price, x.status, x.applied_price::float8 applied_price, x.decided_at, x.auto, x.undone_at, x.decision_note, x.provider, x.provider_version, x.created_at,
       rp.id rate_plan_id, rp.code rate_plan_code, rp.name rate_plan_name, rp.currency, rp.price_floor::float8 floor, rp.price_ceiling::float8 ceiling,
       rt.id room_type_id, rt.name room_type_name, u.name decided_by_name,
       (select dr.price::float8 from daily_rate dr where dr.rate_plan_id = x.rate_plan_id and dr.day = x.day) price_now
@@ -233,8 +233,10 @@ export async function decide(c: Tx, hotelId: string, ids: string[], d: { action:
   });
   for (const { r, price } of plan) {
     if (price != null) await setRates(c, hotelId, r.rate_plan_id, { from: r.day, to: r.day, price: price.toFixed(2) });
-    await c.query(`update rate_recommendation set status = $2, applied_price = $3, decided_by = $4, decided_at = now(), decision_note = $5, updated_at = now() where id = $1`,
-      [r.id, d.action === 'accept' ? 'accepted' : 'rejected', price, userId, d.note?.slice(0, 300) ?? null]);
+    // current_price becomes the price that was replaced, so an undo puts back exactly that (ADR-022)
+    await c.query(`update rate_recommendation set status = $2, applied_price = $3, decided_by = $4, decided_at = now(), decision_note = $5, updated_at = now(),
+        current_price = coalesce($6, current_price) where id = $1`,
+      [r.id, d.action === 'accept' ? 'accepted' : 'rejected', price, userId, d.note?.slice(0, 300) ?? null, r.price]);
   }
   return { decided: plan.length, action: d.action };
 }
@@ -325,12 +327,4 @@ export async function setBounds(c: Tx, hotelId: string, ratePlanId: string, floo
   const r = await c.query(`update rate_plan set price_floor = $3, price_ceiling = $4 where id = $1 and hotel_id = $2 returning id`, [ratePlanId, hotelId, floor, ceiling]);
   if (!r.rowCount) throw new RevenueError('not_found', 'Rate plan not found');
   return { rate_plan_id: ratePlanId, floor, ceiling };
-}
-
-/** Worker: once a day per hotel with the Revenue module (RV-07). */
-export async function runRecommendations(db: Db) {
-  const hotels = (await db.query(`select hotel_id from hotel_module where module = 'revenue'`)).rows.map((r) => r.hotel_id as string);
-  let total = 0;
-  for (const h of hotels) total += (await tx(db, [h], (c) => generate(c, h))).created;
-  return { hotels: hotels.length, created: total };
 }

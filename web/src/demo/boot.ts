@@ -315,6 +315,9 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const recs = (await rev.listRecommendations(c, hotelId)).recommendations;
     const down = recs.find((r: any) => r.direction === 'decrease' && r.current_price > 130);
     if (down) await rev.decide(c, hotelId, [down.id], { action: 'reject', note: 'Hafta sonu düğün grubu bekleniyor' }, userId);
+    // a few the owner agreed with, so the automatic-pricing screen has a history to show
+    const agree = recs.filter((r: any) => r.direction === 'decrease' && r.id !== down?.id).slice(0, 4);
+    for (const r of agree) await rev.decide(c, hotelId, [r.id], { action: 'accept', pct: -5 }, userId);
   });
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;
