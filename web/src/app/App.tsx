@@ -10,6 +10,7 @@ import { ChannelSimulator, WebBooking } from './Simulators.js';
 import { Team } from './Team.js';
 import { Performance } from './Performance.js';
 import { ExpensesPage, PnlPage, SummaryPage } from './Finance.js';
+import { RevenuePage } from './Revenue.js';
 import { Budget } from './Budget.js';
 import { CheckinPage } from './Checkin.js';
 import { GuestPhone } from './GuestPhone.js';
@@ -20,9 +21,10 @@ import { WebsitePage } from './Website.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
+const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'revenue', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
 type Page = typeof PAGES[number];
-const readHash = (): Page => (PAGES as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Page : 'summary';
+// a page may carry a sub-view after a slash (#revenue/pace)
+const readHash = (): Page => { const h = location.hash.slice(1).split('/')[0]; return (PAGES as readonly string[]).includes(h) ? h as Page : 'summary'; };
 
 export interface Session {
   userName: string;
@@ -39,7 +41,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
   const myRole = props.session?.hotels.find((h) => h.hotel_id === props.hotelId)?.role;
   const [modules, setModules] = useState<ModuleRow[] | null>(null);
   const moduleOn = (p: Page) => !PAGE_MODULE[p] || PAGE_MODULE[p].split('|').some((k) => !!modules?.some((m) => m.key === k && m.enabled));
-  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget' || p === 'pnl' || p === 'expenses' || p === 'onboarding') && myRole === 'staff')))
+  const pages = PAGES.filter((p) => (props.demo ? p !== 'team' : !DEMO_ONLY.includes(p) && !((p === 'team' || p === 'performance' || p === 'budget' || p === 'pnl' || p === 'expenses' || p === 'revenue' || p === 'onboarding') && myRole === 'staff')))
     .filter((p) => modules == null ? !PAGE_MODULE[p] : moduleOn(p));
   const [locale, setLocaleState] = useState<Locale>(props.initialLocale);
   const [page, setPage] = useState<Page>(readHash());
@@ -119,6 +121,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'housekeeping' && <HousekeepingPage />}
           {page === 'tasks' && <TasksPage canSettings={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'phone' && props.demo && <GuestPhone />}
+          {page === 'revenue' && <RevenuePage />}
           {page === 'pnl' && <PnlPage />}
           {page === 'expenses' && <ExpensesPage />}
           {page === 'performance' && <Performance />}

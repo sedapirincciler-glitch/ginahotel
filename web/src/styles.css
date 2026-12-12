@@ -430,3 +430,18 @@ ul.mails{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}ul.mails
 .alert .alert-detail{width:100%}
 /* the page list scrolls inside the rail when it is taller than the window, so the language and session controls stay on the dark rail */
 @media(min-width:861px){.rail ul{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;scrollbar-width:thin}.rail a{padding:8px 10px}}
+/* revenue (ADR-021) */
+select.auto{width:auto}
+.recs th.chk,.recs td.chk{width:36px}.recs td.chk input{width:18px;min-height:18px}
+.recs tr.sel{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+.recs td.why{font-size:13px;line-height:1.45;max-width:340px}
+.decide-bar{position:sticky;bottom:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;box-shadow:0 8px 24px rgb(0 0 0 / .12);background:var(--bg)}
+.decide-bar input.short{width:110px}.decide-bar input.note{flex:1;min-width:200px}.decide-bar .full{width:100%}
+.decided ul{margin:10px 0 0;padding-left:0;list-style:none;display:grid;gap:6px;font-size:14px}.decided summary{cursor:pointer}
+.pace-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(4px,1fr);gap:2px;height:80px;margin:0 0 14px}
+.pace-strip .otb-bars{height:80px}.pace-strip .otb-bars i{left:0;right:0}
+.pace tr.weekend td{background:var(--weekend)}
+.comp-grid td input{width:72px;min-height:34px;text-align:right;padding:0 6px;font-size:14px}
+.comp-grid th,.comp-grid td{padding:4px}
+.comp-list{list-style:none;padding:0;margin:12px 0;display:flex;flex-wrap:wrap;gap:8px 18px}.comp-list li{display:flex;gap:8px;align-items:center}
+.bounds td input{max-width:130px;text-align:right}.bounds tr.bad input{border-color:var(--red)}

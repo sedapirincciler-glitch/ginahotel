@@ -21,6 +21,7 @@ import * as ck from '../../../src/modules/checkin/checkin.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
 import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
+import * as rev from '../../../src/modules/revenue/revenue.js';
 import { runDueJobs } from '../../../src/integration/jobs.js';
 import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { registerEmailJobs, setEmailOn } from '../../../src/modules/notify/email.js';
@@ -299,6 +300,21 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
       if (m < lastMonth) await fin.setComplete(c, hotelId, year, m, true, userId);
     }
     await falerts.evaluate(c, hotelId);
+  });
+  // revenue (ADR-021): two competitors with prices for 30 days, a floor and ceiling, today's recommendations, one decided
+  await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'revenue') on conflict do nothing`, [hotelId]);
+  await tx(db, [hotelId], async (c) => {
+    const comp = [['Zeytinli Konak', 1.12], ['Rüzgâr Butik Otel', 0.97]] as const;
+    const rows = comp.flatMap(([name, f], k) => Array.from({ length: 30 }, (_, i) => {
+      const day = addDays(today, i), wd = new Date(day + 'T00:00:00Z').getUTCDay();
+      return { competitor: name, day, price: Math.round(155 * f * (wd === 5 || wd === 6 ? 1.18 : 1) * (0.95 + ((i * 7 + k * 3) % 10) / 100)), currency: 'EUR' as const };
+    }));
+    await rev.saveCompetitorRates(c, hotelId, rows, 'csv', userId);
+    await rev.setBounds(c, hotelId, T.DLX.flex, 120, 260);
+    await rev.generate(c, hotelId);
+    const recs = (await rev.listRecommendations(c, hotelId)).recommendations;
+    const down = recs.find((r: any) => r.direction === 'decrease' && r.current_price > 130);
+    if (down) await rev.decide(c, hotelId, [down.id], { action: 'reject', note: 'Hafta sonu düğün grubu bekleniyor' }, userId);
   });
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;

@@ -23,7 +23,7 @@ export interface ModuleInfo {
 
 export const CATALOG: ModuleInfo[] = [
   { key: 'budget', status: 'available', requires: [] },
-  { key: 'revenue', status: 'soon', requires: ['budget'] },
+  { key: 'revenue', status: 'available', requires: ['budget', 'pms'] },
   { key: 'pms', status: 'available', requires: [] },
   { key: 'distribution', status: 'available', requires: ['pms'] },
   { key: 'self_checkin', status: 'available', requires: ['pms'] },
@@ -85,6 +85,8 @@ const ROUTE_MODULE: [RegExp, ModuleKey][] = [
   [/^\/v1\/hotels\/:hotelId\/(budgets|budget-suggestion)$/, 'budget'],
   [/^\/v1\/budgets\/:id(\/.*)?$/, 'budget'],
   [/^\/v1\/hotels\/:hotelId\/(performance|pnl|actuals)(\/.*)?$/, 'budget'],
+  [/^\/v1\/hotels\/:hotelId\/(revenue|competitors|competitor-rates)(\/.*)?$/, 'revenue'],
+  [/^\/v1\/hotels\/:hotelId\/rate-plans\/:id\/bounds$/, 'revenue'],
   [/^\/v1\/hotels\/:hotelId\/(calendar|room-closures)(\/.*)?$/, 'pms'],
   [/^\/v1\/hotels\/:hotelId\/reservations\/:id\/checkin-link$/, 'self_checkin'],
   [/^\/v1\/hotels\/:hotelId\/reservations(\/.*)?$/, 'pms'],

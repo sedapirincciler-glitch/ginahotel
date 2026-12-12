@@ -11,6 +11,7 @@ import { emailConfig, emailProvider, registerEmailJobs, setEmailOn } from './mod
 import { issueDuePins, registerCheckinJobs } from './modules/checkin/checkin.js';
 import { runTaskJobs } from './modules/tasks/tasks.js';
 import { runAlertRules } from './modules/finance/alerts.js';
+import { runRecommendations } from './modules/revenue/revenue.js';
 import { sendWeeklyReports } from './modules/finance/weekly.js';
 
 dataRegion(); // R-03
@@ -25,6 +26,7 @@ if (email) registerEmailJobs(await emailProvider(email), email);
 const INTERVAL_MS = Number(process.env.WORKER_INTERVAL_MS ?? 15_000);
 let stopping = false;
 let lastRules = 0;
+let lastRecs = '';
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { stopping = true; });
 
 while (!stopping) {
@@ -35,6 +37,9 @@ while (!stopping) {
     const tasks = await runTaskJobs(db); // ADR-015 T-02, T-05
     // ADR-020: alert rules once an hour (UYR-01..05, 08); the weekly P&L email on Monday morning (BUD-07)
     if (Date.now() - lastRules > 3_600_000) { lastRules = Date.now(); await runAlertRules(db); await sendWeeklyReports(db); }
+    // RV-07: recommendations once a day (first run after 05:00 UTC), before owners look at them
+    const recDay = new Date().toISOString().slice(0, 10);
+    if (lastRecs !== recDay && new Date().getUTCHours() >= 5) { lastRecs = recDay; await runRecommendations(db); }
     if (expired || pins || jobs.done || jobs.retry || jobs.failed || tasks.created || tasks.overdue) console.log(JSON.stringify({ at: new Date().toISOString(), expired, pins, jobs, tasks }));
   } catch (e) {
     console.error('worker tick failed', e); // the next tick tries again; nothing is lost (state is in the database)

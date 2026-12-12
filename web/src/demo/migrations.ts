@@ -15,4 +15,5 @@ import m13 from '../../../db/migrations/013_onboarding.sql';
 import m14 from '../../../db/migrations/014_room_moves.sql';
 import m15 from '../../../db/migrations/015_website.sql';
 import m16 from '../../../db/migrations/016_finance.sql';
-export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16]];
+import m17 from '../../../db/migrations/017_revenue.sql';
+export const MIGRATIONS: [string, string][] = [['001', m1], ['002', m2], ['003', m3], ['004', m4], ['005', m5], ['006', m6], ['007', m7], ['008', m8], ['009', m9], ['010', m10], ['011', m11], ['012', m12], ['013', m13], ['014', m14], ['015', m15], ['016', m16], ['017', m17]];
