@@ -214,6 +214,21 @@ describe('door code, first entry and KBS (C-06..C-09)', () => {
     await q(`update room set hk_status = 'clean' where hotel_id = $1`, [hotel]);
   });
 
+  it('K-34: the code works from the hotel’s check-in time to its check-out time (Tesisim)', async () => {
+    await call('PUT', H('/property'), owner, { check_in_from: '15:30', check_out_until: '10:00' });
+    const res = await reservation('Times Test', 1, 0, 2);
+    const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);
+    expect((await call('GET', `/v1/checkin/${t}`)).json().pin_from).toBe('15:30');
+    await verify(t, 1, 'approved', 'Times', 'Test');
+    await call('POST', H(`/checkins/${await checkinOf(res)}/pin`), staff, {});
+    const code = /\b(\d{6})\b/.exec(S.msg.sent.at(-1)!.text)![1];
+    const e = [...S.lock.codes.values()].find((c) => c.code === code)!;
+    const hm = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
+    expect([hm(e.validFrom), hm(e.validTo)]).toEqual(['15:30', '10:00']);
+    expect((e.validTo.getTime() - e.validFrom.getTime()) / 3600000).toBe(2 * 24 - 5.5);
+    await call('PUT', H('/property'), owner, { check_in_from: '14:00', check_out_until: '11:00' });
+  });
+
   it('no code before everyone is approved', async () => {
     const res = await reservation('Half Done', 2, 0, 1);
     const t = tokenOf((await call('POST', H(`/reservations/${res}/checkin-link`), staff)).json().link);

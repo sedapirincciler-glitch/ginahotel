@@ -8,8 +8,9 @@
  *       then, and for a fake document, a minor or an expired document: the owner decides (manual review).
  *  C-05 Media (document photo, selfie) are deleted at the provider right after the decision; we keep only the result,
  *       and the identity fields KBS needs, encrypted.
- *  C-06 The door code is made only when every guest is verified or approved by hand, on the arrival day from 14:00
- *       (hotel time), valid until 11:00 on the departure day. A room is assigned automatically if none is.
+ *  C-06 The door code is made only when every guest is verified or approved by hand, on the arrival day from the hotel's
+ *       check-in time (Tesisim, default 14:00) until its check-out time (default 11:00) on the departure day (K-34).
+ *       A room is assigned automatically if none is.
  *  C-07 The first unlock with the code is the check-in: the reservation is checked in and KBS is reported for each guest.
  *  C-08 At check-out the code is revoked and KBS check-out is reported.
  *  C-09 Manual decisions record who, when and why.
@@ -35,8 +36,11 @@ export class CheckinError extends Error {
   constructor(public code: 'not_found' | 'invalid_state' | 'consent_required' | 'not_configured' | 'too_many_attempts', message: string, public params: Record<string, unknown> = {}) { super(message); }
 }
 
+/** C-06 (K-34): the code works from the hotel's check-in time to its check-out time (Tesisim); these are the defaults */
 export const PIN_FROM = '14:00';
 export const PIN_TO = '11:00';
+const PIN_TIMES = `coalesce((select p.check_in_from from property_profile p where p.hotel_id = h.id), '${PIN_FROM}'::time)`;
+const PIN_UNTIL = `coalesce((select p.check_out_until from property_profile p where p.hotel_id = h.id), '${PIN_TO}'::time)`;
 export const MAX_ATTEMPTS = 3;
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -142,7 +146,7 @@ export async function guestView(db: Db, token: string) {
   const k = await byToken(db, token);
   return tx(db, [k.hotel_id], async (c) => {
     const v = (await c.query(
-      `select h.name hotel, r.check_in::text, r.check_out::text, r.guest_name, r.currency, r.total, ck.status, ck.arrival_window, ck.pay_choice, ck.pin_sent_at, ck.pin_valid_from, ck.pin_valid_to,
+      `select h.name hotel, r.check_in::text, r.check_out::text, r.guest_name, r.currency, r.total, ck.status, ck.arrival_window, ck.pay_choice, ck.pin_sent_at, ck.pin_valid_from, ck.pin_valid_to, to_char(${PIN_TIMES}, 'HH24:MI') pin_from,
               (select string_agg(distinct rt.name, ', ') from reservation_room rr join room_type rt on rt.id = rr.room_type_id where rr.reservation_id = r.id) room_type,
               (select string_agg(ro.number, ', ') from reservation_room rr join room ro on ro.id = rr.room_id where rr.reservation_id = r.id) room,
               (select coalesce(sum(fl.amount), 0) from folio f join folio_line fl on fl.folio_id = f.id where f.reservation_id = r.id) balance,
@@ -162,7 +166,7 @@ export async function guestView(db: Db, token: string) {
       status: v.status, arrival_window: v.arrival_window, pay_choice: v.pay_choice, currency: v.currency, total: Number(v.total),
       balance: ota ? 0 : Math.max(0, Math.round(balance * 100) / 100), paid_by_ota: ota,
       door: v.pin_sent_at ? { valid_from: v.pin_valid_from, valid_to: v.pin_valid_to } : null,
-      pin_from: PIN_FROM, guests,
+      pin_from: v.pin_from, guests,
       // P-01, P-04: hotel information; Wi-Fi and the house manual only once the door code is sent
       info: { tr: await guestInfo(c, k.hotel_id, 'tr', !!v.pin_sent_at), en: await guestInfo(c, k.hotel_id, 'en', !!v.pin_sent_at) },
     };
@@ -265,15 +269,15 @@ async function refreshStatus(c: Tx, hotelId: string, checkinId: string) {
 }
 
 // ---------------------------------------------------------------- door code
-/** C-06: makes the code when everyone is approved and it is the arrival day from 14:00. `force` = the desk sends it now. */
+/** C-06: makes the code when everyone is approved and it is the arrival day from the hotel's check-in time. `force` = the desk sends it now. */
 export async function issuePinIfDue(db: Db, hotelId: string, checkinId: string, opts: { force?: boolean; userId?: string } = {}) {
   const lock = await connection(db, hotelId, 'lock');
   const prep = await tx(db, [hotelId], async (c) => {
     const ck = (await c.query(
       `select ck.id, ck.status, ck.reservation_id, ck.pin_code_ref, r.check_in::text, r.check_out::text, h.time_zone,
-              ((r.check_in + $2::time) at time zone h.time_zone) valid_from, ((r.check_out + $3::time) at time zone h.time_zone) valid_to,
-              (now() >= ((r.check_in + $2::time) at time zone h.time_zone)) due, ((now() at time zone h.time_zone)::date = r.check_in) arrival_day
-       from checkin ck join reservation r on r.id = ck.reservation_id join hotel h on h.id = r.hotel_id where ck.id = $1 for update of ck`, [checkinId, PIN_FROM, PIN_TO])).rows[0];
+              ((r.check_in + ${PIN_TIMES}) at time zone h.time_zone) valid_from, ((r.check_out + ${PIN_UNTIL}) at time zone h.time_zone) valid_to,
+              (now() >= ((r.check_in + ${PIN_TIMES}) at time zone h.time_zone)) due, ((now() at time zone h.time_zone)::date = r.check_in) arrival_day
+       from checkin ck join reservation r on r.id = ck.reservation_id join hotel h on h.id = r.hotel_id where ck.id = $1 for update of ck`, [checkinId])).rows[0];
     if (!ck || ck.status !== 'approved' || ck.pin_code_ref) return null;
     if (!ck.due && !(opts.force && ck.arrival_day)) return null;
     await autoAssign(c, hotelId, ck.reservation_id);
@@ -440,7 +444,7 @@ export function registerCheckinJobs(db: Db) {
 export async function issueDuePins(db: Db) {
   const due = (await db.query(`select ck.id, ck.hotel_id from checkin ck join reservation r on r.id = ck.reservation_id join hotel h on h.id = r.hotel_id
     join hotel_module hm on hm.hotel_id = ck.hotel_id and hm.module = 'self_checkin'
-    where ck.status = 'approved' and ck.pin_code_ref is null and now() >= ((r.check_in + $1::time) at time zone h.time_zone) and r.check_out > (now() at time zone h.time_zone)::date`, [PIN_FROM])).rows;
+    where ck.status = 'approved' and ck.pin_code_ref is null and now() >= ((r.check_in + ${PIN_TIMES}) at time zone h.time_zone) and r.check_out > (now() at time zone h.time_zone)::date`)).rows;
   let n = 0;
   for (const d of due) if (await issuePinIfDue(db, d.hotel_id, d.id)) n++;
   return n;

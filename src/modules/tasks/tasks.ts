@@ -1,7 +1,7 @@
 /**
  * Tasks and housekeeping (ADR-015). Rules:
  *  T-01 Check-out makes the room dirty and opens a check-out cleaning task for that day. It is high priority and due at
- *       14:00 (hotel time) when a guest arrives in that room the same day; otherwise due at 18:00.
+ *       the hotel's check-in time (Tesisim, default 14:00) when a guest arrives in that room the same day; otherwise 18:00.
  *  T-02 Stay-over cleaning: if the hotel sets "every N days", an in-house room gets a task on every Nth night,
  *       not on the arrival day, not on the departure day, and not while the room is marked do-not-disturb.
  *  T-03 Automatic tasks are made once per room, kind and day (running the job again changes nothing).
@@ -11,7 +11,7 @@
  *       (default 60 minutes). Overdue guest requests and maintenance tasks open an alert (TSK-OVERDUE).
  *  T-06 Door code and room readiness (K-26, proposal): when the hotel requires it, the code is not sent for a room
  *       that is not clean or inspected; an alert says so and the code goes once the room is clean.
- *  T-07 Measures: rooms ready by 14:00 for arrivals, average cleaning minutes, tasks per person, open and overdue
+ *  T-07 Measures: rooms ready by the check-in time for arrivals, average cleaning minutes, tasks per person, open and overdue
  *       maintenance, average minutes to close maintenance and guest requests, repeated issues (same room, 2+ in 30 days).
  */
 import { tx, type Db, type Tx } from '../../db.js';
@@ -42,6 +42,7 @@ async function setRoom(c: Tx, roomId: string, status: HkStatus) {
 export async function onCheckout(c: Tx, hotelId: string, reservationId: string) {
   if (!(await tasksOn(c, hotelId))) return;
   const { date, tz } = await today(c, hotelId);
+  const cin = (await c.query(`select coalesce(to_char(check_in_from, 'HH24:MI'), '14:00') t from hotel h left join property_profile p on p.hotel_id = h.id where h.id = $1`, [hotelId])).rows[0].t as string;
   const rooms = (await c.query(`select rr.room_id, ro.number from reservation_room rr join room ro on ro.id = rr.room_id where rr.reservation_id = $1`, [reservationId])).rows;
   for (const r of rooms) {
     await setRoom(c, r.room_id, 'dirty');
@@ -50,7 +51,7 @@ export async function onCheckout(c: Tx, hotelId: string, reservationId: string) 
     const t = (await c.query(`insert into task (hotel_id, room_id, reservation_id, kind, title, priority, source, for_date, due_at)
       values ($1,$2,$3,'checkout_clean',$4,$5,'auto',$6::date, ($6::date + $7::time) at time zone $8)
       on conflict do nothing returning id`,
-      [hotelId, r.room_id, reservationId, `Room ${r.number}`, arriving ? 'high' : 'normal', date, arriving ? '14:00' : '18:00', tz])).rows[0];
+      [hotelId, r.room_id, reservationId, `Room ${r.number}`, arriving ? 'high' : 'normal', date, arriving ? cin : '18:00', tz])).rows[0];
     if (t) await log(c, hotelId, t.id, 'created', null, { rule: 'T-01', arriving: !!arriving });
   }
 }
@@ -188,7 +189,7 @@ export async function measures(c: Tx, hotelId: string, from: string, to: string)
   const q = async (sql: string, p: unknown[] = []) => (await c.query(sql, [hotelId, from, to, ...p])).rows;
   const [ready] = await q(`select count(*)::int arrivals,
       count(*) filter (where exists (select 1 from task t where t.room_id = rr.room_id and t.kind in ('checkout_clean','touch_up','inspection') and t.status = 'done'
-        and t.for_date = x.check_in and t.done_at <= (x.check_in + time '14:00') at time zone $4)
+        and t.for_date = x.check_in and t.done_at <= (x.check_in + coalesce((select p.check_in_from from property_profile p where p.hotel_id = x.hotel_id), time '14:00')) at time zone $4)
         or not exists (select 1 from task t where t.room_id = rr.room_id and t.kind = 'checkout_clean' and t.for_date = x.check_in))::int ready
     from reservation x join reservation_room rr on rr.reservation_id = x.id
     where x.hotel_id = $1 and x.status = 'confirmed' and x.check_in between $2::date and $3::date and rr.room_id is not null`, [tz]);
