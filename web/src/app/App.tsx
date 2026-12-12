@@ -11,6 +11,7 @@ import { Team } from './Team.js';
 import { Performance } from './Performance.js';
 import { ExpensesPage, PnlPage, SummaryPage } from './Finance.js';
 import { RevenuePage } from './Revenue.js';
+import { InboxPage } from './Inbox.js';
 import { Budget } from './Budget.js';
 import { CheckinPage } from './Checkin.js';
 import { GuestPhone } from './GuestPhone.js';
@@ -21,7 +22,7 @@ import { WebsitePage } from './Website.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'housekeeping', 'tasks', 'revenue', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
+const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'inbox', 'housekeeping', 'tasks', 'revenue', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
 type Page = typeof PAGES[number];
 // a page may carry a sub-view after a slash (#revenue/pace)
 const readHash = (): Page => { const h = location.hash.slice(1).split('/')[0]; return (PAGES as readonly string[]).includes(h) ? h as Page : 'summary'; };
@@ -116,6 +117,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
         <main>
           {page === 'summary' && <SummaryPage go={(p) => go(p as Page)} />}
           {page === 'calendar' && <Calendar />}
+          {page === 'inbox' && <InboxPage canSettings={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'reservations' && <Reservations />}
           {page === 'checkin' && <CheckinPage />}
           {page === 'housekeeping' && <HousekeepingPage />}

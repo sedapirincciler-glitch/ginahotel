@@ -3,7 +3,7 @@
  * The identity provider's camera screens are rendered by `provider` (the provider's web SDK in production; a stand-in in the demo).
  * The door code itself is never shown here: it comes by message on the arrival day.
  */
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { translate, type Locale } from '../i18n.js';
 
 type Api = (method: string, url: string, body?: unknown) => Promise<any>;
@@ -86,7 +86,8 @@ export function GuestCheckin({ api, token, locale: initial, provider, onCheckout
           {!v.door && (next ? <button className="g-btn" disabled={busy} onClick={() => startGuest(next.ordinal)}>{t('g.verifyGuest', { n: next.ordinal })}</button>
             : allDone ? <button className="g-btn" onClick={() => setStep('arrival')}>{v.arrival_window ? t('g.changeArrival') : t('g.continue')}</button> : null)}
           {v.door && v.info?.[locale] && <StayInfo info={v.info[locale]} t={t} />}
-          {v.door && <GuestRequest api={api} token={token} t={t} />}
+          {/* ADR-024: with guest chat on, requests go through the chat; otherwise the request form (T-05) */}
+          <GuestChat api={api} token={token} t={t} locale={locale} fallback={v.door ? <GuestRequest api={api} token={token} t={t} /> : null} />
           <p className="g-muted small">{t('g.privacyShort')}</p>
         </div>
       )}
@@ -188,6 +189,54 @@ function GuestRequest({ api, token, t }: { api: Api; token: string; t: (k: strin
         </>
       )}
       {sent && <button className="g-link" onClick={() => setSent(false)}>{t('g.req.another')}</button>}
+    </div>
+  );
+}
+
+/** ADR-024: ask the hotel; the assistant answers from Tesisim, requests become tasks, the team can take over */
+function GuestChat({ api, token, t, locale, fallback }: { api: Api; token: string; t: (k: string, p?: Record<string, unknown>) => string; locale: Locale; fallback: ReactNode }) {
+  const [d, setD] = useState<{ status: string; messages: any[] } | null | false>(null);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { api('GET', `/v1/checkin/${token}/chat`).then(setD).catch(() => setD(false)); }, [token]);
+  // the team may answer while the page is open
+  useEffect(() => {
+    if (!d) return;
+    const i = setInterval(() => api('GET', `/v1/checkin/${token}/chat`).then(setD).catch(() => {}), 15000);
+    return () => clearInterval(i);
+  }, [!!d]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [d && d.messages.length]);
+  if (d === null) return null;
+  if (d === false) return <>{fallback}</>;
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    setBusy(true); setErr(null);
+    try { setD(await api('POST', `/v1/checkin/${token}/chat`, { text: body, locale })); setText(''); }
+    catch (e: any) { setErr(e?.code === 'chat_rate_limited' ? t('g.chat.limit') : t('g.chat.failed')); } finally { setBusy(false); }
+  };
+  return (
+    <div className="g-card g-chat">
+      <b>{t('g.chat.title')}</b>
+      <span className="g-muted small">{t(d.status === 'staff' ? 'g.chat.team' : 'g.chat.lead')}</span>
+      <div className="g-chat-log" aria-live="polite">
+        {d.messages.length === 0 && <p className="g-muted small">{t('g.chat.empty')}</p>}
+        {d.messages.map((m) => (
+          <div key={m.id} className={'g-msg ' + m.sender}>
+            {m.sender !== 'guest' && <small>{m.sender === 'staff' ? m.staff_name || t('g.chat.teamName') : t('g.chat.assistant')}</small>}
+            <span>{m.text}</span>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      {err && <p className="g-err">{err}</p>}
+      <div className="g-chat-input">
+        <input value={text} maxLength={1000} placeholder={t('g.chat.placeholder')} aria-label={t('g.chat.placeholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !busy && send()} />
+        <button className="g-btn" disabled={busy || !text.trim()} onClick={send}>{t('g.chat.send')}</button>
+      </div>
+      <p className="g-muted small">{t('g.chat.privacy')}</p>
     </div>
   );
 }

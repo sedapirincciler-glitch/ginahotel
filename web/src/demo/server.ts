@@ -37,6 +37,7 @@ import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
 import * as auto from '../../../src/modules/revenue/auto.js';
 import * as shop from '../../../src/modules/revenue/shop.js';
+import * as chat from '../../../src/modules/guestchat/chat.js';
 import type { FakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
@@ -183,6 +184,14 @@ const routes: [string, string, Handler][] = [
   ['GET', '/v1/hotels/:hotelId/task-people', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ people: (await c.query(`select u.id, u.name, m.role from membership m join app_user u on u.id = m.user_id where m.hotel_id = $1 order by u.name`, [h])).rows }))],
   ['GET', '/v1/hotels/:hotelId/housekeeping/settings', (ctx, p) => inHotel(ctx, p, async (c, h) => (await c.query('select hk_stayover_days stayover_days, hk_request_minutes request_minutes, pin_requires_clean from hotel where id = $1', [h])).rows[0])],
   ['PUT', '/v1/hotels/:hotelId/housekeeping/settings', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await c.query('update hotel set hk_stayover_days = $2, hk_request_minutes = $3, pin_requires_clean = $4 where id = $1', [h, b.stayover_days, b.request_minutes, b.pin_requires_clean]); return b; })],
+  // guest chat (ADR-024)
+  ['GET', '/v1/checkin/:token/chat', (ctx, p) => chat.guestRead(ctx.db, p.token)],
+  ['POST', '/v1/checkin/:token/chat', (ctx, p, b) => chat.guestSend(ctx.db, p.token, b.text ?? '', b.locale === 'en' ? 'en' : 'tr')],
+  ['GET', '/v1/hotels/:hotelId/conversations', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ conversations: await chat.conversations(c, h), settings: await chat.chatSettings(c, h) }))],
+  ['GET', '/v1/hotels/:hotelId/conversations/:id', (ctx, p) => inHotel(ctx, p, (c, h) => chat.staffThread(c, h, p.id))],
+  ['POST', '/v1/hotels/:hotelId/conversations/:id/messages', (ctx, p, b) => inHotel(ctx, p, (c, h) => chat.staffReply(c, h, p.id, b.text ?? '', ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/conversations/:id/hand-back', (ctx, p) => inHotel(ctx, p, (c, h) => chat.handBack(c, h, p.id))],
+  ['PUT', '/v1/hotels/:hotelId/chat-settings', (ctx, p, b) => inHotel(ctx, p, (c, h) => chat.setAssistant(c, h, !!b.assistant))],
   ['POST', '/v1/checkin/:token/requests', async (ctx, p, b) => {
     const row = (await ctx.db.query('select hotel_id, reservation_id from checkin where token_hash = $1', [createHash('sha256').update(p.token).digest('hex')])).rows[0];
     if (!row) throw new ck.CheckinError('not_found', 'Not found');
@@ -353,6 +362,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof chat.ChatError) return { status: ({ not_found: 404, rate_limited: 429, invalid_request: 422 } as Record<string, number>)[e.code], body: { error: `chat_${e.code}`, message: e.message, params: {} } };
         if (e instanceof rev.RevenueError) return { status: ({ not_found: 404, conflict: 409, not_pending: 409, price_changed: 409, no_provider: 409, provider_failed: 502 } as Record<string, number>)[e.code] ?? 422, body: { error: `rev_${e.code}`, message: e.message, params: e.params } };
         if (e instanceof fin.FinanceError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'invalid_request' ? 'invalid_actuals' : e.code, message: e.message, params: e.params } };
         if (e instanceof ws.WebsiteError) return { status: e.code === 'conflict' ? 409 : e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'conflict' ? 'slug_taken' : e.code, message: e.message, params: e.params } };

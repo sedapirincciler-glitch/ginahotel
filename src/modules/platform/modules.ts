@@ -29,7 +29,7 @@ export const CATALOG: ModuleInfo[] = [
   { key: 'self_checkin', status: 'available', requires: ['pms'] },
   { key: 'tasks', status: 'available', requires: ['pms'] },
   { key: 'website', status: 'available', requires: [] },
-  { key: 'guest_chat', status: 'soon', requires: [] },
+  { key: 'guest_chat', status: 'available', requires: ['self_checkin'] },
   { key: 'voice', status: 'soon', requires: [] },
   { key: 'reviews', status: 'soon', requires: [] },
 ];
@@ -92,6 +92,8 @@ const ROUTE_MODULE: [RegExp, ModuleKey][] = [
   [/^\/v1\/hotels\/:hotelId\/reservations(\/.*)?$/, 'pms'],
   [/^\/v1\/hotels\/:hotelId\/checkins(\/.*)?$/, 'self_checkin'],
   [/^\/v1\/checkin\/:token\/requests$/, 'tasks'],
+  [/^\/v1\/checkin\/:token\/chat$/, 'guest_chat'],
+  [/^\/v1\/hotels\/:hotelId\/(conversations|chat-settings)(\/.*)?$/, 'guest_chat'],
   [/^\/v1\/checkin\/:token(\/.*)?$/, 'self_checkin'],
   [/^\/v1\/booking\//, 'distribution'],
   [/^\/v1\/hotels\/:hotelId\/(tasks|task-measures|task-people|room-board|housekeeping)(\/.*)?$/, 'tasks'],

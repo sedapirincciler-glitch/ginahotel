@@ -23,6 +23,8 @@ import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
 import { fakeRateShopper } from '../../../src/integration/adapters/fake-rate-shopper.js';
+import { fakeGuestAssistant } from '../../../src/integration/adapters/fake-guest-assistant.js';
+import * as chat from '../../../src/modules/guestchat/chat.js';
 import { runDueJobs } from '../../../src/integration/jobs.js';
 import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { registerEmailJobs, setEmailOn } from '../../../src/modules/notify/email.js';
@@ -48,6 +50,7 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   registerEmailJobs(fakeEmailProvider(ci.email), mailCfg);
   const reg = (domain: string, name: string, make: () => unknown) => { try { register({ domain, provider: 'fake', name, credentialFields: [], hasSandbox: true, dataLocation: 'abroad' } as any, make); } catch { /* already registered */ } };
   reg('competitor_rates', 'Örnek fiyat sağlayıcısı (demo)', () => fakeRateShopper());
+  reg('llm', 'Örnek misafir asistanı (demo)', () => fakeGuestAssistant());
   reg('identity_verification', 'Kimlik doğrulama (Sumsub gibi)', () => fakeIdentity(ci.identity));
   reg('lock', 'Kilit (Seam gibi)', () => fakeLock(ci.lock));
   reg('kbs', 'KBS (Bulut KBS gibi)', () => fakeKbs(ci.kbs));
@@ -206,9 +209,11 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     await ck.receiveIdentityWebhook(db, ids.identity, w.body, w.headers);
   };
   const tokenOf = (link: string) => link.split('#checkin=')[1];
+  let emma = '';
   { // Emma: first guest verified, the second has not started
     const l = await ck.sendLink(db, hotelId, await byName('Emma Johnson'), ctx.ci.baseUrl);
     await verify(tokenOf(l.link), 1, 'approved', 'Emma', 'Johnson');
+    emma = tokenOf(l.link);
   }
   { // Can: everyone verified: the code goes at 14:00 (or now, from the panel)
     const l = await ck.sendLink(db, hotelId, await byName('Can Öztürk'), ctx.ci.baseUrl);
@@ -323,6 +328,10 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
     const agree = recs.filter((r: any) => r.direction === 'decrease' && r.id !== down?.id).slice(0, 4);
     for (const r of agree) await rev.decide(c, hotelId, [r.id], { action: 'accept', pct: -5 }, userId);
   });
+  // guest chat (ADR-024), after Tesisim so the assistant has facts: Emma asked four things, the last waits for the team
+  await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'guest_chat') on conflict do nothing`, [hotelId]);
+  await db.query(`insert into integration_connection (hotel_id, domain, provider, name, sandbox) values ($1, 'llm', 'fake', 'Örnek misafir asistanı (demo)', true)`, [hotelId]);
+  for (const q of ['Hi!', 'What time is breakfast?', 'Can you bring two more towels please?', 'Is there a good fish restaurant nearby?']) await chat.guestSend(db, emma, q, 'en');
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;
   await db.query('delete from channel_outbox');
