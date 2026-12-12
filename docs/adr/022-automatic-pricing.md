@@ -1,4 +1,4 @@
-# ADR-022 · Rule-based automatic pricing (shown name to be chosen, K-48)
+# ADR-022 · Cruise: rule-based automatic pricing (working name chosen 12 Dec, K-48)
 
 Status: accepted · 2026-12-12 · changes ADR-004 for the pilot (owner's decision pending, K-47)
 
