@@ -45,6 +45,35 @@ Plan B'nin şartları (seçilirse):
 
 **Karar:** Plan B seçildi (12 Aralık 2026, Seda). Railway'in son olay raporu (soruşturma sonucu) yayınlanınca yeniden bakılır; sorun çıkarsa API ve worker DigitalOcean'a taşınır (Plan B2), veritabanı yerinde kalır.
 
+### Ek: Plan B bağlantıları ve veri akışı (12 Aralık 2026)
+
+```
+Tarayıcı ──HTTPS──▶ [DNS: GoDaddy, sonra Cloudflare] ──▶ Railway `api` (Amsterdam) ──TLS, doğrulanmış──▶ Supabase Session pooler :5432 ──▶ PostgreSQL (Frankfurt)
+                                                          Railway `worker` (Amsterdam) ──TLS, doğrulanmış──▶ Supabase Session pooler :5432
+                                                          api / worker ──HTTPS (API anahtarı)──▶ Resend (AB bölgesi gönderim) ──▶ misafir/kullanıcı e-postası
+```
+
+| Akış | Nereden → nereye | Ne taşır | Kişisel veri | Not |
+|---|---|---|---|---|
+| A1 | Tarayıcı → `api` | Ön yüz, API istekleri | Evet | `app.` ve `api.` aynı servise; TLS Railway'de biter |
+| A2 | `api` → Supabase | SQL | Evet | Session pooler (IPv4). Doğrudan bağlantı IPv6, Railway çıkışı IPv4; transaction pooler (6543) migration kilidini bozar |
+| A3 | `worker` → Supabase | SQL | Evet | A2 ile aynı kullanıcı ve havuz |
+| A4 | `api`/`worker` → Resend | Alıcı adresi, konu, metin | Evet | Yalnızca gönderim anahtarı; Resend ABD şirketi (R-06) |
+| A5 | Railway → Railway kayıtları (log) | Uygulama kayıtları | Kaçınılmalı | Kayıtlar ABD'de; koda kişisel veri yazdırılmaz |
+
+Kurallar (Plan B):
+
+| Kod | Kural |
+|---|---|
+| R-07 | Uygulama Supabase'e `gina_owner` kullanıcısıyla bağlanır (`gina_owner.<proje-kodu>`). Supabase'in `postgres` şifresi Railway'e girilmez. |
+| R-08 | Bağlantı yalnızca Session pooler (5432) üzerinden, `DATABASE_CA_CERT` ile doğrulanmış TLS. |
+| R-09 | Supabase Data API kapalı. Tablolar `gina_owner`'ındır; `anon`/`authenticated` rollerine tablo yetkisi verilmez (kontrol sorgusu rehberde). |
+| R-10 | Bağlantı sayısı: `api` 8 + `worker` 3; yayın sırasında eski ve yeni sürüm kısa süre birlikte çalışır (en çok 22). Supabase havuz boyutu en az 25. |
+| R-11 | Havuzun kapattığı boşta bağlantı süreci düşürmez (`src/db.ts`, `tests/migrate.test.ts`). |
+| R-12 | Railway sağlık kontrolü yalnızca yayın anında yapılır. Canlıda sürekli izleme dış bir izleme servisiyle yapılır (**[YER TUTUCU]**, seçilecek). |
+
+Yerelde denendi (12 Aralık 2026): süper kullanıcı olmayan, `createrole` yetkili bir `postgres` rolü (Supabase'teki gibi) rehberdeki SQL'i çalıştırdı; 21 migration `gina_owner` ile hatasız geçti, işlemler `gina_app` ile çalıştı, `anon`'un hiçbir tabloda yetkisi yok, `/health` → `{"ok":true}`. Gerçek Supabase'te ilk kurulumda bir kez daha doğrulanır (rehberdeki kontrol sorgusu).
+
 ## Kurallar
 
 | Kod | Kural |

@@ -14,6 +14,9 @@ export function createDb(url = process.env.DATABASE_URL ?? 'postgres://gina:gina
   const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, '\n').trim();
   const max = Number(process.env.DB_POOL_MAX ?? 10);
   const pool = new pg.Pool({ connectionString: url, max: Number.isInteger(max) && max > 0 ? max : 10, ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}) });
+  // A pooler (Supabase Supavisor) or the database may close an idle connection (restart, maintenance). pg then emits
+  // 'error' on the pool; without a listener that crashes the process. The pool drops the broken client and opens a new one.
+  pool.on('error', (e) => console.error('db: idle connection closed:', e.message));
   pg.types.setTypeParser(1700, (v) => Number(v)); // numeric → number (reading only; calculations use Decimal)
   return pool;
 }

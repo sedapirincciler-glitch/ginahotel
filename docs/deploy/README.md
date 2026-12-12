@@ -17,6 +17,8 @@ Sağlayıcı kararı: ADR-010, **Plan B seçildi** (Supabase + Railway + Cloudfl
 | Değişken | Zorunlu | Açıklama |
 |---|---|---|
 | `DATABASE_URL` | Evet | PostgreSQL bağlantısı (yönetilen veritabanının verdiği adres, TLS ile) |
+| `DATABASE_CA_CERT` | Plan B'de evet | Veritabanının CA sertifikası (PEM metni). Verilirse bağlantı şifreli ve doğrulanmış olur; o zaman `DATABASE_URL`'e `sslmode` yazılmaz |
+| `DB_POOL_MAX` | Hayır (10) | Süreç başına en çok veritabanı bağlantısı. Plan B: `api` 8, `worker` 3 |
 | `ENCRYPTION_KEY_V1` | Evet | 32 bayt, base64. 2FA sırları ve entegrasyon anahtarları bununla şifrelenir. **Kaybolursa kullanıcılar 2FA'yı yeniden kurar, entegrasyon anahtarları yeniden girilir.** Bir şifre yöneticisinde de saklayın |
 | `DATA_REGION` | Hayır (`eu`) | ADR-010; bilinmeyen değerle uygulama başlamaz |
 | `EMAIL_PROVIDER` | Hayır | ADR-012. Boşsa e-posta kapalı, davet bağlantısı ekranda gösterilir. Canlıda `resend` |
@@ -32,7 +34,9 @@ Anahtar üretmek: `node -e "console.log(require('crypto').randomBytes(32).toStri
 
 ## Sağlık kontrolü
 
-`GET /health` → `{"ok":true}` (veritabanı da cevap veriyorsa). Cevap vermezse 503; platform süreci yeniden başlatır.
+`GET /health` → `{"ok":true}` (veritabanı da cevap veriyorsa), yoksa 503. Platform bunu yeni sürümü trafiğe almadan önce kontrol eder. Railway canlıdayken izlemez; süreç çökerse yeniden başlatır (Restart Policy: On Failure). Sürekli izleme için dış bir izleme servisi `/health`'i birkaç dakikada bir çağırır (**servis seçilecek**).
+
+Veritabanı ya da havuz boşta bir bağlantıyı kapatırsa süreç düşmez; havuz yeni bağlantı açar (`src/db.ts`).
 
 ## Güvenlik başlıkları
 
@@ -47,13 +51,16 @@ Anahtar üretmek: `node -e "console.log(require('crypto').randomBytes(32).toStri
 
 ## Davet bağlantısı
 
-`https://app.ginahotel.com/#invite=<token>`. Token adresin `#` kısmında olduğu için sunucuya, kayıtlara ve ara sunuculara gitmez. Davet e-postası, e-posta sağlayıcısı seçilince eklenecek (Plan A Postmark, Plan B Resend).
+`https://app.ginahotel.com/#invite=<token>`. Token adresin `#` kısmında olduğu için sunucuya, kayıtlara ve ara sunuculara gitmez. Davet e-postası Resend ile gider (K-05); `EMAIL_PROVIDER` boşsa bağlantı ekranda gösterilir.
 
 ## Kontrol listesi (canlıya geçmeden)
 
 - [ ] `ENCRYPTION_KEY_V1` üretildi, platforma ve şifre yöneticisine girildi
 - [ ] Veritabanı yedeği açık, bir kez geri yükleme denendi
 - [ ] (Plan B) Supabase Data API kapalı, Supabase Auth kullanılmıyor
+- [ ] (Plan B) Kontrol sorgusu: `anon`/`authenticated` tablo yetkisi 0 (`railway-supabase.md` adım 2.7)
+- [ ] (Plan B) Supabase havuz boyutu ≥ 25
+- [ ] Dış izleme `/health`'i çağırıyor
 - [ ] `TRUST_PROXY=1`
 - [ ] İlk yönetici oluşturuldu, 2FA kuruldu, kurtarma kodları saklandı
 - [ ] `app.` ve `api.` CNAME kayıtları girildi, HTTPS aktif
