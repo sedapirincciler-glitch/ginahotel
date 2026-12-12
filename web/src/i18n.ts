@@ -1551,6 +1551,10 @@ const tr = {
   'rv.src.expedia': 'Expedia',
   'rv.src.direct': 'Doğrudan',
   'rv.src.other': 'Diğer',
+  'err.chat_invalid_request': 'Mesaj 1–1000 karakter olmalı',
+  'err.chat_not_found': 'Bağlantı geçerli değil ya da süresi dolmuş',
+  'err.chat_rate_limited': 'Çok fazla mesaj; lütfen oteli arayın',
+  'err.rv_duplicate': 'Bu yorum zaten var',
   'days.short': 'Pzt,Sal,Çar,Per,Cum,Cmt,Paz',
 };
 
@@ -3101,6 +3105,10 @@ const en: Record<keyof typeof tr, string> = {
   'rv.src.expedia': 'Expedia',
   'rv.src.direct': 'Direct',
   'rv.src.other': 'Other',
+  'err.chat_invalid_request': 'A message must be 1–1000 characters',
+  'err.chat_not_found': 'The link is not valid or has expired',
+  'err.chat_rate_limited': 'Too many messages; please call the hotel',
+  'err.rv_duplicate': 'This review is already there',
   'days.short': 'Mon,Tue,Wed,Thu,Fri,Sat,Sun',
 };
 

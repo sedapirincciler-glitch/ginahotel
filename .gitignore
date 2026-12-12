@@ -5,3 +5,4 @@ tools/api-test/index.html
 
 web/dist-demo/
 web/dist-app/
+.e2e/
