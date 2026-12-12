@@ -52,7 +52,7 @@ describe('switching (M-03, M-06)', () => {
   it('staff cannot switch; unknown or coming-soon modules are refused', async () => {
     expect((await toggle('budget', false, staff)).statusCode).toBe(403);
     expect((await toggle('nope', true)).json().error).toBe('module_unknown_module');
-    expect((await toggle('reviews', true)).json().error).toBe('module_not_available');
+    expect((await toggle('voice', true)).json().error).toBe('module_not_available');
   });
   it('dependencies: PMS cannot go off while check-in and distribution are on; check-in cannot come on without PMS', async () => {
     const r = await toggle('pms', false);
