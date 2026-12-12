@@ -489,3 +489,25 @@ ul.plain{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}ul.plain li
 .rv-modal blockquote{margin:8px 0;padding:10px 14px;border-left:4px solid var(--line);background:var(--panel);border-radius:6px;white-space:pre-wrap}
 .rv-modal textarea{width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;background:var(--bg);color:var(--ink)}
 @media (max-width:640px){.topic-bars li{grid-template-columns:100px 1fr 24px 76px 14px}}
+/* competitor chart and day headers */
+.comp-grid th.day-head{line-height:1.15;white-space:nowrap}.comp-grid th.day-head small{display:block;font-size:11px;font-weight:600}
+.comp-grid th.wknd,.comp-grid td.wknd{background:color-mix(in srgb,var(--amber) 9%,transparent)}
+.comp-grid tr.ours-row td{color:var(--blue);font-weight:700;padding:8px 10px}
+.comp-chart{padding:16px 16px 12px;margin:0 0 14px}
+.comp-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:0 0 12px}
+.comp-legend span,.comp-sel span{display:inline-flex;align-items:center;gap:6px}
+.comp-legend i,.comp-sel i{display:inline-block;width:20px;height:3px;border-radius:2px}.comp-sel i{width:10px;height:10px;border-radius:50%}
+.comp-legend i.dash{height:0;border-top:2px dashed var(--mute)}
+.comp-plot{position:relative;padding-left:38px}
+.comp-y span{position:absolute;left:0;transform:translateY(-50%);font-size:12px;color:var(--mute)}
+.comp-area{position:relative}
+.comp-area svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.comp-cols{position:absolute;inset:0;display:grid}
+.comp-cols button{min-height:0;border:0;border-radius:0;padding:0;background:transparent}
+.comp-cols button.wknd,.comp-x span.wknd{background:color-mix(in srgb,var(--amber) 9%,transparent)}
+.comp-cols button.on{background:var(--today)}.comp-cols button:hover{border:0}
+.comp-x{display:grid;margin:6px 0 0 38px;text-align:center;font-size:13px;font-weight:600}
+.comp-x span{display:flex;flex-direction:column;padding:2px 0;border-radius:0 0 6px 6px}.comp-x small{font-size:11px}
+.comp-x span.on{background:var(--today);color:var(--blue)}
+.comp-sel{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;font-size:14px;min-height:24px}
+@media (max-width:560px){.comp-x{font-size:11px;margin-left:30px}.comp-x small{font-size:8.5px;letter-spacing:-.02em}.comp-plot{padding-left:30px}.comp-chart{padding:12px 10px 10px}}

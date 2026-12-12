@@ -273,7 +273,12 @@ export async function competitors(c: Tx, hotelId: string, from: string, days: nu
   const rates = (await c.query(`select competitor_id, day::text as day, price::float8 price, currency, source, entered_at,
       entered_at < now() - interval '72 hours' as old from competitor_rate where hotel_id = $1 and day >= $2 and day < $3 order by day`,
     [hotelId, from, addDays(from, days)])).rows;
-  return { competitors: list, rates };
+  // our own price per night, for the comparison chart: the cheapest open rate that day (same rule as RB-06)
+  const ours = (await c.query(`select distinct on (dr.day) dr.day::text as day, dr.price::float8 price, rp.currency
+      from daily_rate dr join rate_plan rp on rp.id = dr.rate_plan_id and rp.active
+      where rp.hotel_id = $1 and dr.day >= $2 and dr.day < $3 and dr.price is not null and not coalesce(dr.stop_sell, false)
+      order by dr.day, dr.price`, [hotelId, from, addDays(from, days)])).rows;
+  return { competitors: list, rates, ours };
 }
 export async function saveCompetitor(c: Tx, hotelId: string, x: { id?: string; name: string; note?: string | null; active?: boolean }) {
   const name = x.name?.trim();

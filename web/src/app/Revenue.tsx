@@ -299,17 +299,23 @@ function Competitors() {
           <div className="row-actions"><button className="primary" disabled={!csv.rows.length} onClick={importCsv}>{t('rev.csvImport')}</button><button onClick={() => setCsv(null)}>{t('common.cancel')}</button></div>
         </div>
       )}
-      {active.length === 0 ? <Empty>{t('rev.noComp')}</Empty> : (
+      {active.length === 0 ? <Empty>{t('rev.noComp')}</Empty> : (<>
+        <CompChart days={days} cur={cur} comps={active} rate={rate} ours={d.ours ?? []} />
         <div className="table-scroll">
           <table className="list comp-grid">
-            <thead><tr><th>{t('rev.competitor')}</th>{days.map((day) => <th key={day} className="num">{dateLabel(day, locale, { weekday: 'narrow', day: 'numeric' })}</th>)}</tr></thead>
+            <thead><tr><th>{t('rev.competitor')}</th>{days.map((day) => <th key={day} className={'num day-head' + (isWeekendNight(day) ? ' wknd' : '')}>
+              <small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dateLabel(day, locale, { day: 'numeric' })}</th>)}</tr></thead>
             <tbody>
+              <tr className="ours-row">
+                <td><b>{t('rev.ourPrice')}</b></td>
+                {days.map((day) => { const o = (d.ours ?? []).find((x: any) => x.day === day); return <td key={day} className={'num' + (isWeekendNight(day) ? ' wknd' : '')}>{o ? (o.currency === cur ? Math.round(o.price) : <small title={o.currency}>{Math.round(o.price)} {o.currency}</small>) : '–'}</td>; })}
+              </tr>
               {active.map((x: any) => (
                 <tr key={x.id}>
                   <td><b>{x.name}</b></td>
                   {days.map((day) => {
                     const k = `${x.id}|${day}`, r = rate(x.id, day);
-                    return <td key={day} className={'num' + (r?.old && edits[k] === undefined ? ' old' : '')}><input inputMode="decimal" aria-label={`${x.name} ${day}`} value={edits[k] ?? (r ? String(r.price) : '')} placeholder="–"
+                    return <td key={day} className={'num' + (r?.old && edits[k] === undefined ? ' old' : '') + (isWeekendNight(day) ? ' wknd' : '')}><input inputMode="decimal" aria-label={`${x.name} ${day}`} value={edits[k] ?? (r ? String(r.price) : '')} placeholder="–"
                       title={r ? `${r.currency} · ${r.source === 'csv' ? 'CSV' : r.source === 'provider' ? t('shop.src') : t('rev.manual')} · ${new Date(r.entered_at).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${r.old ? ' · ' + t('shop.old') : ''}` : ''} onChange={(e) => setEdits({ ...edits, [k]: e.target.value })} /></td>;
                   })}
                 </tr>
@@ -317,7 +323,7 @@ function Competitors() {
             </tbody>
           </table>
         </div>
-      )}
+      </>)}
       {Object.keys(edits).length > 0 && <div className="row-actions"><button className="primary" onClick={save}>{t('common.save')}</button><button onClick={() => setEdits({})}>{t('common.cancel')}</button><span className="muted">{t('rev.emptyRemoves')}</span></div>}
       <div className="exp-add">
         <Field label={t('rev.addComp')}><input value={name} maxLength={80} placeholder={t('rev.compPh')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && add()} /></Field>
@@ -332,6 +338,73 @@ function Competitors() {
       )}
       <div className="notes"><p>{t('rev.compNote')}</p></div>
     </>
+  );
+}
+
+// a hotel's weekend is the Friday and Saturday nights
+const isWeekendNight = (day: string) => { const w = new Date(day + 'T00:00:00Z').getUTCDay(); return w === 5 || w === 6; };
+const COMP_COLORS = ['#e07a10', '#0f9488', '#9b4dca', '#c2410c', '#64748b', '#be185d'];
+
+// competitor prices against ours, one line each; the median shows only from 3 competitors, where it means something
+function CompChart({ days, cur, comps, rate, ours }: { days: string[]; cur: string; comps: any[]; rate: (cid: string, day: string) => any; ours: any[] }) {
+  const { t, locale } = useApp();
+  const [sel, setSel] = useState<number | null>(null);
+  const priceOf = (r: any) => (r && r.currency === cur ? r.price as number : null);
+  const series = comps.map((x, i) => ({ name: x.name, color: COMP_COLORS[i % COMP_COLORS.length], p: days.map((day) => priceOf(rate(x.id, day))) }));
+  const us = days.map((day) => priceOf(ours.find((o) => o.day === day)));
+  const median = days.map((_, i) => {
+    const v = series.map((s) => s.p[i]).filter((x): x is number => x != null).sort((a, b) => a - b);
+    if (v.length < 3) return null;
+    return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  });
+  const all = [...series.flatMap((s) => s.p), ...us].filter((x): x is number => x != null);
+  if (!all.length) return <p className="hint">{t('rev.chartEmpty')}</p>;
+  const pad = Math.max(5, (Math.max(...all) - Math.min(...all)) * 0.12);
+  const lo = Math.max(0, Math.min(...all) - pad), hi = Math.max(...all) + pad;
+  const W = 100 * days.length, H = 240;
+  const X = (i: number) => 100 * i + 50, Y = (p: number) => ((hi - p) / (hi - lo)) * H;
+  const path = (arr: (number | null)[]) => { let d = '', pen = false; arr.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i)} ${Y(v).toFixed(1)} `; pen = true; }); return d.trim(); };
+  const dots = (arr: (number | null)[]) => arr.map((v, i) => (v == null ? '' : `M${X(i)} ${Y(v).toFixed(1)} h0`)).join(' ');
+  const step = (hi - lo) > 120 ? 40 : (hi - lo) > 60 ? 20 : 10;
+  const ticks: number[] = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  const fmt = (v: number | null) => (v == null ? '–' : `${Math.round(v)}`);
+  const i = sel;
+  return (
+    <div className="card comp-chart">
+      <div className="comp-legend">
+        <span><i style={{ background: 'var(--blue)', height: 4 }} />{t('rev.ourPrice')}</span>
+        {series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}
+        {median.some((m) => m != null) && <span><i className="dash" />{t('rev.compMedian')}</span>}
+        <span className="muted">{cur} · {t('rev.chartWeekend')}</span>
+      </div>
+      <div className="comp-plot">
+        <div className="comp-y" aria-hidden="true">{ticks.map((v) => <span key={v} style={{ top: Y(v) }}>{v}</span>)}</div>
+        <div className="comp-area" style={{ height: H }}>
+          <div className="comp-cols" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+            {days.map((day, k) => <button key={day} type="button" className={(isWeekendNight(day) ? 'wknd' : '') + (k === i ? ' on' : '')}
+              aria-label={`${dateLabel(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}: ${t('rev.ourPrice')} ${fmt(us[k])}`}
+              onMouseEnter={() => setSel(k)} onFocus={() => setSel(k)} onClick={() => setSel(k)} />)}
+          </div>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+            {ticks.map((v) => <line key={v} x1={0} x2={W} y1={Y(v)} y2={Y(v)} stroke="var(--line)" vectorEffect="non-scaling-stroke" />)}
+            {series.map((s) => <path key={s.name} d={path(s.p)} fill="none" stroke={s.color} strokeWidth={1.75} vectorEffect="non-scaling-stroke" />)}
+            {series.map((s) => <path key={s.name + 'd'} d={dots(s.p)} fill="none" stroke={s.color} strokeWidth={6} strokeLinecap="round" vectorEffect="non-scaling-stroke" />)}
+            <path d={path(median)} fill="none" stroke="var(--mute)" strokeWidth={2} strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />
+            <path d={path(us)} fill="none" stroke="var(--blue)" strokeWidth={3.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <path d={dots(us)} fill="none" stroke="var(--blue)" strokeWidth={9} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+        </div>
+      </div>
+      <div className="comp-x" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }} aria-hidden="true">
+        {days.map((day, k) => <span key={day} className={(isWeekendNight(day) ? 'wknd' : '') + (k === i ? ' on' : '')}><small>{dateLabel(day, locale, { weekday: 'short' })}</small>{dateLabel(day, locale, { day: 'numeric' })}</span>)}
+      </div>
+      <p className="comp-sel" aria-live="polite">{i == null ? <span className="muted">{t('rev.chartHint')}</span> : (<>
+        <b>{dateLabel(days[i], locale, { weekday: 'long', day: 'numeric', month: 'long' })}</b>
+        <span style={{ color: 'var(--blue)' }}>{t('rev.ourPrice')} <b>{fmt(us[i])}</b></span>
+        {series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name} <b>{fmt(s.p[i])}</b></span>)}
+        {median[i] != null && <span>{t('rev.compMedian')} <b>{fmt(median[i])}</b></span>}
+      </>)}</p>
+    </div>
   );
 }
 
