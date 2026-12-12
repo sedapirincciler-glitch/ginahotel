@@ -31,7 +31,7 @@ export const CATALOG: ModuleInfo[] = [
   { key: 'website', status: 'available', requires: [] },
   { key: 'guest_chat', status: 'available', requires: ['self_checkin'] },
   { key: 'voice', status: 'soon', requires: [] },
-  { key: 'reviews', status: 'soon', requires: [] },
+  { key: 'reviews', status: 'available', requires: [] },
 ];
 const byKey = new Map(CATALOG.map((m) => [m.key, m]));
 export const isModuleKey = (k: string): k is ModuleKey => byKey.has(k as ModuleKey);
@@ -93,6 +93,7 @@ const ROUTE_MODULE: [RegExp, ModuleKey][] = [
   [/^\/v1\/hotels\/:hotelId\/checkins(\/.*)?$/, 'self_checkin'],
   [/^\/v1\/checkin\/:token\/requests$/, 'tasks'],
   [/^\/v1\/checkin\/:token\/chat$/, 'guest_chat'],
+  [/^\/v1\/hotels\/:hotelId\/reviews(\/.*)?$/, 'reviews'],
   [/^\/v1\/hotels\/:hotelId\/(conversations|chat-settings)(\/.*)?$/, 'guest_chat'],
   [/^\/v1\/checkin\/:token(\/.*)?$/, 'self_checkin'],
   [/^\/v1\/booking\//, 'distribution'],

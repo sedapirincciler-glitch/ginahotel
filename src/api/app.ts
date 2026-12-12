@@ -20,6 +20,7 @@ import { websiteRoutes } from './v1/website.js';
 import { financeRoutes } from './v1/finance.js';
 import { revenueRoutes } from './v1/revenue.js';
 import { chatRoutes } from './v1/chat.js';
+import { reviewRoutes } from './v1/reviews.js';
 import { frameAncestors } from '../modules/website/website.js';
 import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
@@ -110,6 +111,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(financeRoutes(opts.db));
     await app.register(revenueRoutes(opts.db));
     await app.register(chatRoutes(opts.db));
+    await app.register(reviewRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

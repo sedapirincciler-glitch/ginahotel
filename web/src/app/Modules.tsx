@@ -8,7 +8,7 @@ export interface ModuleRow { key: string; status: 'available' | 'soon'; requires
 
 /** Which page belongs to which module; pages not listed are core */
 export const PAGE_MODULE: Record<string, string> = {
-  calendar: 'pms', reservations: 'pms', housekeeping: 'tasks', tasks: 'tasks', checkin: 'self_checkin', phone: 'self_checkin', inbox: 'guest_chat',
+  calendar: 'pms', reservations: 'pms', housekeeping: 'tasks', tasks: 'tasks', checkin: 'self_checkin', phone: 'self_checkin', inbox: 'guest_chat', reviews: 'reviews',
   performance: 'budget', budget: 'budget', pnl: 'budget', expenses: 'budget', revenue: 'revenue', channel: 'distribution', booking: 'distribution', website: 'website|distribution',
 };
 

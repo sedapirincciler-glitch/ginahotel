@@ -46,7 +46,7 @@ export function parseCompetitorCsv(text: string, defaultCurrency: 'EUR' | 'TRY')
   const first = lines.findIndex((l) => l.trim());
   if (first < 0) { out.errors.push({ line: 0, code: 'csv_empty' }); return out; }
   const sep = [';', '\t', ','].map((s) => [s, lines[first].split(s).length] as const).sort((a, b) => b[1] - a[1])[0][0];
-  const head = splitLine(lines[first], sep).map((h) => H[h.toLocaleLowerCase('tr')]);
+  const head = splitLine(lines[first], sep).map((h) => H[h.toLocaleLowerCase('tr')] ?? H[h.toLowerCase()]);
   const col = (k: string) => head.indexOf(k as any);
   if (col('competitor') < 0 || col('day') < 0 || col('price') < 0) { out.errors.push({ line: first + 1, code: 'csv_header' }); return out; }
   const seen = new Set<string>();

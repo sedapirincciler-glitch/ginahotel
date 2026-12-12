@@ -3,6 +3,7 @@
  * contract. Requests and problems are recognised by a few keywords; anything it cannot answer goes to a person.
  */
 import type { GuestAssistant } from '../contracts/guest-assistant.js';
+import type { ReviewAssistant, ReviewTopic } from '../contracts/review-ai.js';
 
 const TOPICS: Array<[string, RegExp]> = [
   ['wifi', /wi-?fi|wireless|internet|şifre|sifre|password/i],
@@ -42,3 +43,50 @@ export function fakeGuestAssistant(): GuestAssistant {
     },
   };
 }
+
+// ---------------------------------------------------------------- reviews (ADR-025): keyword topics and sentiment
+const TOPIC_WORDS: Record<ReviewTopic, RegExp> = {
+  cleanliness: /temiz|kirli|toz|clean|dirty|dust|hijyen|hygien|spotless|tidy|immaculate/i, staff: /personel|çalışan|ekip|güler|ilgili|staff|host|friendly|helpful|rude|kaba/i,
+  location: /konum|merkez|yürüme|location|central|walking|close to/i, breakfast: /kahvalt|breakfast/i, room: /oda\b|odalar|room\b|rooms|spacious|geniş|küçük oda|small room/i,
+  bed: /yatak|yastık|bed|pillow|mattress/i, bathroom: /banyo|duş|tuvalet|bathroom|shower|toilet/i, noise: /gürült|ses\b|sesli|noise|noisy|loud|quiet|sessiz/i,
+  value: /fiyat|pahalı|ucuz|değer|price|expensive|cheap|value|worth/i, wifi: /wi-?fi|internet/i, parking: /otopark|park yeri|parking/i, pool: /havuz|pool/i,
+  checkin: /check.?in|giriş|kapı kodu|door code|self/i, view: /manzara|view|deniz/i,
+};
+const POS = /harika|mükemmel|güzel|temiz|ilgili|güler|tavsiye|muhteşem|keyifli|rahat|lezzetli|yardımcı|geniş|great|excellent|amazing|lovely|clean|friendly|helpful|recommend|perfect|beautiful|comfortable|delicious|spotless/gi;
+const NEG = /kirli|kötü|berbat|gürültü|soğuk|bozuk|eski|pahalı|kaba|yavaş|maalesef|dirty|bad|terrible|awful|noisy|cold|broken|old|expensive|rude|slow|unfortunately|disappointing|smell|koku/gi;
+const score = (s: string) => { const p = (s.match(POS) ?? []).length, n = (s.match(NEG) ?? []).length; return p + n === 0 ? 0 : Math.round(((p - n) / (p + n)) * 1000) / 1000; };
+export function fakeReviewAssistant(): ReviewAssistant {
+  return {
+    async analyze({ text, title }) {
+      const all = `${title ?? ''}. ${text}`;
+      const language = /[çğışöüÇĞİŞÖÜ]|\b(ve|çok|bir|otel|oda)\b/i.test(all) ? 'tr' : 'en';
+      const sentences = all.split(/(?<=[.!?])\s+|\n+|,\s*(?:ama|fakat|but)\s+/i);
+      const topics = (Object.keys(TOPIC_WORDS) as ReviewTopic[]).flatMap((topic) => {
+        const hits = sentences.filter((s) => TOPIC_WORDS[topic].test(s));
+        return hits.length ? [{ topic, sentiment: score(hits.join(' ')) }] : [];
+      });
+      return { language, sentiment: score(all), topics };
+    },
+    async draftReply({ hotel, author, analysis, signature }) {
+      const tr = analysis.language === 'tr';
+      const name = author ? author.split(' ')[0] : '';
+      const good = analysis.topics.filter((t) => t.sentiment > 0).map((t) => t.topic);
+      const bad = analysis.topics.filter((t) => t.sentiment < 0).map((t) => t.topic);
+      const L: Record<string, [string, string]> = { cleanliness: ['temizlik', 'cleanliness'], staff: ['ekibimiz', 'our team'], location: ['konumumuz', 'our location'], breakfast: ['kahvaltımız', 'our breakfast'],
+        room: ['odalarımız', 'our rooms'], bed: ['yataklar', 'the beds'], bathroom: ['banyolar', 'the bathrooms'], noise: ['ses yalıtımı', 'noise'], value: ['fiyat/performans', 'value'], wifi: ['Wi-Fi', 'Wi-Fi'],
+        parking: ['otopark', 'parking'], pool: ['havuzumuz', 'our pool'], checkin: ['giriş süreci', 'check-in'], view: ['manzara', 'the view'] };
+      const list = (xs: string[]) => xs.map((x) => L[x][tr ? 0 : 1]).join(', ');
+      const cap = (s: string) => s.charAt(0).toLocaleUpperCase(tr ? 'tr' : 'en') + s.slice(1);
+      if (tr) return [`${name ? `Sevgili ${name}` : 'Merhaba'},`, `${hotel}'ı tercih ettiğiniz ve görüşlerinizi paylaştığınız için teşekkür ederiz.`,
+        good.length ? `${cap(list(good))} hakkındaki güzel sözleriniz bizi çok mutlu etti.` : '',
+        bad.length ? `${cap(list(bad))} konusunda yaşadığınız aksaklık için özür dileriz; ekibimizle konuyu ele aldık.` : '',
+        'Sizi yeniden ağırlamayı umuyoruz.', signature].filter(Boolean).join('\n');
+      return [`${name ? `Dear ${name}` : 'Hello'},`, `Thank you for staying at ${hotel} and for sharing your thoughts.`,
+        good.length ? `We are delighted you enjoyed ${list(good)}.` : '',
+        bad.length ? `We are sorry about ${list(bad)}; we have taken it up with our team.` : '',
+        'We hope to welcome you again.', signature].filter(Boolean).join('\n');
+    },
+  };
+}
+/** The demo and tests use one stand-in for both the guest chat and the reviews (domain llm). */
+export function fakeLlm() { return { ...fakeGuestAssistant(), ...fakeReviewAssistant() }; }

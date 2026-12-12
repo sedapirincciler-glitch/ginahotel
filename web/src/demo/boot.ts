@@ -23,7 +23,8 @@ import * as fin from '../../../src/modules/finance/finance.js';
 import * as falerts from '../../../src/modules/finance/alerts.js';
 import * as rev from '../../../src/modules/revenue/revenue.js';
 import { fakeRateShopper } from '../../../src/integration/adapters/fake-rate-shopper.js';
-import { fakeGuestAssistant } from '../../../src/integration/adapters/fake-guest-assistant.js';
+import { fakeLlm } from '../../../src/integration/adapters/fake-guest-assistant.js';
+import * as rv from '../../../src/modules/reviews/reviews.js';
 import * as chat from '../../../src/modules/guestchat/chat.js';
 import { runDueJobs } from '../../../src/integration/jobs.js';
 import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
@@ -50,7 +51,7 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   registerEmailJobs(fakeEmailProvider(ci.email), mailCfg);
   const reg = (domain: string, name: string, make: () => unknown) => { try { register({ domain, provider: 'fake', name, credentialFields: [], hasSandbox: true, dataLocation: 'abroad' } as any, make); } catch { /* already registered */ } };
   reg('competitor_rates', 'Örnek fiyat sağlayıcısı (demo)', () => fakeRateShopper());
-  reg('llm', 'Örnek misafir asistanı (demo)', () => fakeGuestAssistant());
+  reg('llm', 'Örnek yapay zekâ (demo)', () => fakeLlm());
   reg('identity_verification', 'Kimlik doğrulama (Sumsub gibi)', () => fakeIdentity(ci.identity));
   reg('lock', 'Kilit (Seam gibi)', () => fakeLock(ci.lock));
   reg('kbs', 'KBS (Bulut KBS gibi)', () => fakeKbs(ci.kbs));
@@ -330,8 +331,33 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
   });
   // guest chat (ADR-024), after Tesisim so the assistant has facts: Emma asked four things, the last waits for the team
   await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'guest_chat') on conflict do nothing`, [hotelId]);
-  await db.query(`insert into integration_connection (hotel_id, domain, provider, name, sandbox) values ($1, 'llm', 'fake', 'Örnek misafir asistanı (demo)', true)`, [hotelId]);
+  await db.query(`insert into integration_connection (hotel_id, domain, provider, name, sandbox) values ($1, 'llm', 'fake', 'Örnek yapay zekâ (demo)', true)`, [hotelId]);
   for (const q of ['Hi!', 'What time is breakfast?', 'Can you bring two more towels please?', 'Is there a good fish restaurant nearby?']) await chat.guestSend(db, emma, q, 'en');
+  // reviews (ADR-025): last season from several sites, TR and EN; breakfast and staff loved, noise and Wi-Fi not
+  await db.query(`insert into hotel_module (hotel_id, module) values ($1, 'reviews') on conflict do nothing`, [hotelId]);
+  {
+    const R: Array<[string, number, number | null, string, string]> = [
+      ['booking', 3, 9.6, 'Sophie Martin', 'Absolutely lovely stone house. The breakfast was delicious and the staff were so friendly and helpful. Great location, walking distance to everything.'],
+      ['google', 8, 5, 'Mert Aydın', 'Harika bir otel. Kahvaltı çok lezzetli, ekip çok ilgili ve güler yüzlü. Konum mükemmel.'],
+      ['booking', 15, 6.0, 'James Carter', 'Nice room but the street was very noisy at night and the wifi kept dropping. Breakfast was great though.'],
+      ['tripadvisor', 22, 4, 'Anna Schmidt', 'Beautiful garden and a spotless room. The self check-in with the door code was easy. Parking was difficult.'],
+      ['booking', 31, 9.2, 'Elif Şahin', 'Oda temiz ve geniş, yatak çok rahattı. Personel çok yardımcı oldu.'],
+      ['airbnb', 40, 3, 'Lucas Bernard', 'Unfortunately the bathroom was not clean and the shower was broken. Disappointing for the price.'],
+      ['booking', 48, 8.8, 'Can Yıldırım', 'Konum harika, kahvaltı lezzetli. Gece sokaktan biraz gürültü geliyor.'],
+      ['google', 57, 5, 'Olivia Brown', 'Perfect stay! Friendly staff, delicious breakfast and a beautiful view from the terrace.'],
+      ['expedia', 66, 7.0, 'Thomas Müller', 'Good location. The room was small and the wifi was slow.'],
+      ['booking', 75, 9.4, 'Zeynep Kaya', 'Mükemmel bir konaklama. Temizlik, kahvaltı ve ekip harika. Kesinlikle tavsiye ederim.'],
+      ['booking', 110, 8.0, 'Daniel Rossi', 'Lovely breakfast and helpful staff. The room was a bit old.'],
+      ['google', 130, 4, 'Ayşe Demir', 'Konumu çok güzel, ama Wi-Fi çalışmıyordu ve oda biraz gürültülüydü.'],
+      ['booking', 150, 9.0, 'Emily Clarke', 'Great value, clean room and a friendly host.'],
+    ];
+    const add = (d: number) => addDays(today, -d);
+    await tx(db, [hotelId], async (c) => {
+      const r = await rv.addReviews(c, hotelId, R.map(([source, d, rating, author, text], i) => ({ source, posted_on: add(d), rating, scale: ['google', 'tripadvisor', 'airbnb'].includes(source) ? 5 : 10, author, text, external_id: `DEMO-${i + 1}` })), userId);
+      // the older ones were answered by Cenk last season
+      for (const id of r.ids.slice(-4)) { const d = await rv.draft(c, hotelId, id); await rv.decide(c, hotelId, id, { action: 'replied', reply: d.reply_draft }, userId); }
+    });
+  }
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;
   await db.query('delete from channel_outbox');

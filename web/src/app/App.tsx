@@ -12,6 +12,7 @@ import { Performance } from './Performance.js';
 import { ExpensesPage, PnlPage, SummaryPage } from './Finance.js';
 import { RevenuePage } from './Revenue.js';
 import { InboxPage } from './Inbox.js';
+import { ReviewsPage } from './Reviews.js';
 import { Budget } from './Budget.js';
 import { CheckinPage } from './Checkin.js';
 import { GuestPhone } from './GuestPhone.js';
@@ -22,7 +23,7 @@ import { WebsitePage } from './Website.js';
 import { ModulesPage, PAGE_MODULE, type ModuleRow } from './Modules.js';
 import { dateLabel } from './util.js';
 
-const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'inbox', 'housekeeping', 'tasks', 'revenue', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
+const PAGES = ['summary', 'calendar', 'reservations', 'checkin', 'inbox', 'housekeeping', 'tasks', 'reviews', 'revenue', 'pnl', 'expenses', 'performance', 'budget', 'property', 'website', 'rates', 'setup', 'team', 'channel', 'booking', 'phone', 'alerts', 'modules', 'onboarding'] as const;
 type Page = typeof PAGES[number];
 // a page may carry a sub-view after a slash (#revenue/pace)
 const readHash = (): Page => { const h = location.hash.slice(1).split('/')[0]; return (PAGES as readonly string[]).includes(h) ? h as Page : 'summary'; };
@@ -124,6 +125,7 @@ export function App(props: { api: Api; hotelId: string; hotelName: string; today
           {page === 'tasks' && <TasksPage canSettings={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'phone' && props.demo && <GuestPhone />}
           {page === 'revenue' && <RevenuePage />}
+          {page === 'reviews' && <ReviewsPage canImport={!!props.demo || myRole === 'owner' || myRole === 'consultant'} />}
           {page === 'pnl' && <PnlPage />}
           {page === 'expenses' && <ExpensesPage />}
           {page === 'performance' && <Performance />}
