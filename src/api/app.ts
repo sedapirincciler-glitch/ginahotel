@@ -17,6 +17,7 @@ import { taskRoutes } from './v1/tasks.js';
 import { propertyRoutes } from './v1/property.js';
 import { onboardingRoutes } from './v1/onboarding.js';
 import { websiteRoutes } from './v1/website.js';
+import { financeRoutes } from './v1/finance.js';
 import { frameAncestors } from '../modules/website/website.js';
 import { moduleGate } from '../modules/platform/modules.js';
 import { performanceRoutes } from './v1/performance.js';
@@ -104,6 +105,7 @@ export async function buildApp(opts: AppOptions = {}) {
     await app.register(propertyRoutes(opts.db));
     await app.register(onboardingRoutes(opts.db));
     await app.register(websiteRoutes(opts.db));
+    await app.register(financeRoutes(opts.db));
   }
   const webDir = opts.webDir && resolve(opts.webDir);
   if (webDir && existsSync(resolve(webDir, 'index.html'))) {

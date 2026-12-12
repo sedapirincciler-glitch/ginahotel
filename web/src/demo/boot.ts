@@ -19,6 +19,8 @@ import { handle, type DemoContext } from './server.js';
 import { seedHistory } from './history.js';
 import * as ck from '../../../src/modules/checkin/checkin.js';
 import * as tk from '../../../src/modules/tasks/tasks.js';
+import * as fin from '../../../src/modules/finance/finance.js';
+import * as falerts from '../../../src/modules/finance/alerts.js';
 import { runDueJobs } from '../../../src/integration/jobs.js';
 import { fakeEmailProvider, newFakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { registerEmailJobs, setEmailOn } from '../../../src/modules/notify/email.js';
@@ -281,6 +283,23 @@ export async function bootDemo(pg: PGlite, migrations: [string, string][], onSte
 
   // last season: stays and the approved budget (performance screen, budget suggestion)
   await seedHistory(db, hotelId, today, T, { STD: 110, DLX: 155, SUI: 235 });
+  // actual expenses (ADR-020): entered and closed for the season; last month started but not closed (UYR-05 shows it)
+  await tx(db, [hotelId], async (c) => {
+    const year = +today.slice(0, 4), lastMonth = +today.slice(5, 7) - 1;
+    const plan: Record<string, number[]> = {
+      G01: [0, 0, 0, 0, 4100, 5350, 5600, 5750, 5050, 4300, 0, 0], G02: [40, 30, 60, 120, 640, 980, 1240, 1310, 930, 520, 90, 40],
+      G03: [640, 610, 590, 720, 1580, 2510, 3300, 3420, 2150, 1180, 640, 0], G05: [0, 0, 2800, 2900, 450, 820, 380, 1250, 600, 520, 1700, 0],
+      G08: [0, 0, 650, 1300, 1250, 900, 450, 450, 600, 350, 0, 0], G07: Array(12).fill(350),
+    };
+    for (let m = 1; m <= lastMonth; m++) {
+      const lines = Object.entries(plan).filter(([, v]) => v[m - 1] > 0).map(([code, v]) => ({ code, amount: v[m - 1], currency: 'EUR' as const }));
+      if (m === lastMonth) lines.splice(2); // last month: only two lines entered so far
+      if (m >= 5 && m <= 10) lines.push({ code: 'R03', amount: 300 + 40 * m, currency: 'EUR' as const });
+      await fin.saveActuals(c, hotelId, year, m, lines, 'excel', userId);
+      if (m < lastMonth) await fin.setComplete(c, hotelId, year, m, true, userId);
+    }
+    await falerts.evaluate(c, hotelId);
+  });
   // the channel manager has received everything up to now
   channelState.pushes.length = 0;
   await db.query('delete from channel_outbox');

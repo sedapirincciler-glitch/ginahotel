@@ -185,7 +185,8 @@ export async function setRates(c: Tx, hotelId: string, ratePlanId: string, u: Ra
   await c.query(
     `insert into daily_rate (hotel_id, rate_plan_id, day, ${cols.join(', ')})
      select $1, $2, d::date, ${cols.map((_, i) => `$${i + 4}`).join(', ')} from unnest($3::date[]) d
-     on conflict (rate_plan_id, day) do update set ${cols.map((col) => `${col} = excluded.${col}`).join(', ')}`,
+     on conflict (rate_plan_id, day) do update set ${cols.map((col) => `${col} = excluded.${col}`).join(', ')}${cols.includes('price') ? `,
+       price_changed_at = case when daily_rate.price is distinct from excluded.price then now() else daily_rate.price_changed_at end` : ''}`,
     [hotelId, ratePlanId, days, ...vals]);
   await markRateDirty(c, hotelId, ratePlanId, days);
   return days.length;

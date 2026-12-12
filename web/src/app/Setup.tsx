@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from './ctx.js';
+import { alertText, ThresholdEditor } from './Finance.js';
 import { Chip, Empty, Field } from './ui.js';
 import { addDays, dateLabel, isoWeekday, money, timeLabel } from './util.js';
 
@@ -182,6 +183,7 @@ export function Alerts() {
   return (
     <section className="page">
       <header className="page-head"><h1>{t('alerts.title')}</h1></header>
+      <ThresholdEditor />
       {!rows ? <Empty>{t('common.loading')}</Empty> : rows.length === 0 ? <Empty>{t('alerts.empty')}</Empty> : (
         <ul className="alerts">
           {rows.map((a) => {
@@ -190,7 +192,8 @@ export function Alerts() {
               <li key={a.id} className={'alert ' + a.priority}>
                 <div>
                   <Chip tone={a.priority === 'high' ? 'red' : a.priority === 'medium' ? 'amber' : 'slate'}>{a.rule_code}</Chip>
-                  <b>{t(`alert.${a.rule_code}`)}</b>
+                  <b>{alertText(a, t, locale).title}</b>
+                  {alertText(a, t, locale).detail && <span className="alert-detail">{alertText(a, t, locale).detail}</span>}
                   <small>{timeLabel(a.created_at, locale)}{a.reason?.balance ? ` · ${money(a.reason.balance, a.reason.currency, locale)}` : ''}</small>
                 </div>
                 <div className="alert-actions">

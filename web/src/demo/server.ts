@@ -32,6 +32,8 @@ import * as prop from '../../../src/modules/property/property.js';
 import * as ob from '../../../src/modules/onboarding/onboarding.js';
 import * as mv from '../../../src/modules/pms/move.js';
 import * as ws from '../../../src/modules/website/website.js';
+import * as fin from '../../../src/modules/finance/finance.js';
+import * as falerts from '../../../src/modules/finance/alerts.js';
 import type { FakeEmailState } from '../../../src/integration/adapters/fake-email.js';
 import { fakeDocumentExtractor } from '../../../src/integration/adapters/fake-document-ai.js';
 const extractor = fakeDocumentExtractor();
@@ -106,6 +108,17 @@ const routes: [string, string, Handler][] = [
   ['PUT', '/v1/hotels/:hotelId/reservations/:id/rooms/:roomLineId', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { await ops.assignRoom(c, h, p.id, p.roomLineId, b.room_id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-in', (ctx, p) => inHotel(ctx, p, async (c, h) => { await ops.checkIn(c, h, p.id); return ops.reservationDetail(c, h, p.id); })],
   ['POST', '/v1/hotels/:hotelId/reservations/:id/check-out', async (ctx, p, b) => { const r = await inHotel(ctx, p, (c, h) => ops.checkOut(c, h, p.id, { force: b?.force, userId: ctx.user.id })); await runDueJobs(ctx.db); return r; }],
+  // finance core (ADR-020)
+  ['GET', '/v1/hotels/:hotelId/dashboard', (ctx, p) => inHotel(ctx, p, (c, h) => fin.dashboard(c, h, true))],
+  ['GET', '/v1/hotels/:hotelId/pnl', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => fin.monthlyPnl(c, h, Number(q.year)))],
+  ['GET', '/v1/hotels/:hotelId/pnl/week', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => fin.weeklyPnl(c, h, q.date))],
+  ['GET', '/v1/hotels/:hotelId/on-the-books', (ctx, p, _b, q) => inHotel(ctx, p, (c, h) => fin.otbByDay(c, h, q.from, Number(q.days ?? 14)))],
+  ['GET', '/v1/hotels/:hotelId/actuals/:year/:month', (ctx, p) => inHotel(ctx, p, (c, h) => fin.getActuals(c, h, Number(p.year), Number(p.month)))],
+  ['PUT', '/v1/hotels/:hotelId/actuals/:year/:month', (ctx, p, b) => inHotel(ctx, p, (c, h) => fin.saveActuals(c, h, Number(p.year), Number(p.month), b.lines ?? [], b.source ?? 'form', ctx.user.id))],
+  ['POST', '/v1/hotels/:hotelId/actuals/:year/:month/complete', (ctx, p, b) => inHotel(ctx, p, (c, h) => fin.setComplete(c, h, Number(p.year), Number(p.month), !!b.complete, ctx.user.id))],
+  ['GET', '/v1/hotels/:hotelId/alert-thresholds', (ctx, p) => inHotel(ctx, p, async (c, h) => ({ thresholds: await falerts.thresholds(c, h), defaults: falerts.DEFAULTS }))],
+  ['PUT', '/v1/hotels/:hotelId/alert-thresholds', (ctx, p, b) => inHotel(ctx, p, async (c, h) => { const t = await falerts.setThreshold(c, h, b.rule, b.key, Number(b.value), ctx.user.id); await falerts.evaluate(c, h); return { thresholds: t }; })],
+  ['POST', '/v1/hotels/:hotelId/alerts/evaluate', (ctx, p) => inHotel(ctx, p, (c, h) => falerts.evaluate(c, h))],
   // website and embedded engine (ADR-019)
   ['GET', '/v1/hotels/:hotelId/website', (ctx, p) => inHotel(ctx, p, (c, h) => ws.getSettings(c, h))],
   ['PUT', '/v1/hotels/:hotelId/website', (ctx, p, b) => inHotel(ctx, p, (c, h) => ws.saveSettings(c, h, b, ctx.user.id))],
@@ -311,6 +324,7 @@ export function handle(ctx: DemoContext, method: string, url: string, body?: unk
       } catch (e: any) {
         if (e instanceof ck.CheckinError) return { status: ({ not_found: 404, invalid_state: 409, consent_required: 422, not_configured: 409, too_many_attempts: 409 } as const)[e.code], body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof IntegrationError) return { status: 502, body: { error: 'provider_error', message: 'An external service did not respond; try again', params: {} } };
+        if (e instanceof fin.FinanceError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'invalid_request' ? 'invalid_actuals' : e.code, message: e.message, params: e.params } };
         if (e instanceof ws.WebsiteError) return { status: e.code === 'conflict' ? 409 : e.code === 'not_found' ? 404 : 422, body: { error: e.code === 'conflict' ? 'slug_taken' : e.code, message: e.message, params: e.params } };
         if (e instanceof ob.OnboardingError) return { status: e.code === 'conflict' ? 409 : 422, body: { error: e.code, message: e.message, params: e.params } };
         if (e instanceof prop.PropertyError) return { status: e.code === 'not_found' ? 404 : 422, body: { error: e.code, message: e.message, params: e.params } };

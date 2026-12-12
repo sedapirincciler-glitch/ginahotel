@@ -383,3 +383,50 @@ pre.code{background:var(--panel);border-radius:10px;padding:10px 12px;white-spac
 .oldsite>header nav{display:flex;gap:16px;font-size:14px}.oldsite-hero{padding:60px 24px;text-align:center;display:grid;gap:12px;justify-items:center}.oldsite-hero h2{margin:0;font-size:30px}
 .embed-btn{font:600 16px system-ui,sans-serif;padding:12px 22px;border:0;border-radius:10px;background:#1f5eff;color:#fff;cursor:pointer;min-height:0}.oldsite-hero small{color:#1f5eff;font-family:system-ui;font-weight:700}
 ul.mails{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}ul.mails pre{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--panel);border-radius:8px;padding:8px;margin:6px 0 0}
+/* finance core (ADR-020) */
+.row-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.grow{flex:1}
+.block{display:block}
+.kpi.link-kpi{text-align:left;font:inherit;color:inherit;min-height:0;background:var(--bg);cursor:pointer}
+.kpi.link-kpi:hover{border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}
+.sum-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;margin-bottom:10px}
+.otb14{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;align-items:end}
+.otb-day{display:grid;gap:4px;text-align:center;min-width:0}
+.otb-day b{font-size:12px;font-variant-numeric:tabular-nums}.otb-day small{font-size:11px;color:var(--mute);text-transform:capitalize}
+.otb-bars{position:relative;height:96px}
+.otb-bars i{position:absolute;left:12%;right:12%;bottom:0;border-radius:4px 4px 0 0}
+.otb-bars i.cap{background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.otb-bars i.sold{background:var(--blue)}
+.otb-bars i.ly{left:0;right:0;height:0;border-top:2px dashed var(--ink);border-radius:0}
+.sum-alerts{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.sum-alerts li{border-left:3px solid var(--slate);padding:2px 0 2px 10px;display:grid}
+.sum-alerts li.high{border-color:var(--red)}.sum-alerts li.medium{border-color:var(--amber)}
+.sum-alerts small,.alert-detail{color:var(--mute);font-size:13px}
+.alert-detail{display:block}
+.exp-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.sheet-check{margin:0 0 14px}.sheet-check.warn{border-color:color-mix(in srgb,var(--amber) 55%,var(--line))}
+.sheet-check ul{margin:6px 0;padding-left:20px}
+.exp td input,.exp td select{max-width:170px}
+.exp td.num input{text-align:right;font-variant-numeric:tabular-nums}
+.exp tr.other td{border-top:1.5px solid var(--line)}
+.exp tr.bad input{border-color:var(--red)}
+.exp-add{display:flex;gap:10px;align-items:end;max-width:520px;margin-top:12px}.exp-add .field{flex:1;margin:0}
+.sticky-actions{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1.5px solid var(--line)}
+.pnl tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+.pnl tr.st-future td{color:var(--mute)}.pnl tr.st-current{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+.pnl tr.closed td{opacity:.55}
+.pnl .warn{color:light-dark(#9a6b00,var(--amber));font-weight:800;margin-inline-start:4px}
+.week-card{margin-top:18px}
+.page-head.small{margin:0 0 8px}.page-head.small h2{margin:0}
+.week-pnl{display:grid;grid-template-columns:auto auto;justify-content:start;gap:4px 28px;margin:6px 0}
+.week-pnl dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.thresholds{margin:0 0 16px}.thresholds summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.thresholds ul{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:14px}
+.thresholds li{display:grid;gap:6px}
+.thr-fields{display:flex;gap:14px;flex-wrap:wrap}
+.thr-fields label{display:grid;gap:2px;font-size:13px;color:var(--mute)}.thr-fields input{width:110px}
+@media (max-width:820px){.sum-grid{grid-template-columns:1fr}.otb14{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media (max-width:640px){.exp td input,.exp td select{max-width:none}.exp-add{flex-direction:column;align-items:stretch}}
+.alert .alert-detail{width:100%}
+/* the page list scrolls inside the rail when it is taller than the window, so the language and session controls stay on the dark rail */
+@media(min-width:861px){.rail ul{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;scrollbar-width:thin}.rail a{padding:8px 10px}}

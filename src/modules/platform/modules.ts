@@ -84,7 +84,7 @@ export async function setModule(db: Db, hotelId: string, key: string, enabled: b
 const ROUTE_MODULE: [RegExp, ModuleKey][] = [
   [/^\/v1\/hotels\/:hotelId\/(budgets|budget-suggestion)$/, 'budget'],
   [/^\/v1\/budgets\/:id(\/.*)?$/, 'budget'],
-  [/^\/v1\/hotels\/:hotelId\/performance$/, 'budget'],
+  [/^\/v1\/hotels\/:hotelId\/(performance|pnl|actuals)(\/.*)?$/, 'budget'],
   [/^\/v1\/hotels\/:hotelId\/(calendar|room-closures)(\/.*)?$/, 'pms'],
   [/^\/v1\/hotels\/:hotelId\/reservations\/:id\/checkin-link$/, 'self_checkin'],
   [/^\/v1\/hotels\/:hotelId\/reservations(\/.*)?$/, 'pms'],
